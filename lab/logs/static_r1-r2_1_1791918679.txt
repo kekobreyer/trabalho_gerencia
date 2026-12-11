@@ -1,0 +1,2 @@
+perda fim-a-fim: 55%
+rotas trocadas para o backup via r3

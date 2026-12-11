@@ -1,0 +1,7 @@
+Rodadas descartadas em 07/11/2026 (linhas do runs.csv em runs_descartadas.csv)
+
+llm_r2-r4_1_1791915893  Cenário S2 (falha em r2-r4), mas o agente mediu 50% de perda em r1-r2 e 0% em r2-r4:
+                        a falha de S1 continuou ativa e a de S2 não foi injetada. O verificador marcou sucesso
+                        porque o desvio por r3 contorna os dois enlaces. Na prática foi uma rodada S1. Causa não
+                        confirmada (primeira rodada após a troca de cenário).
+llm_r1-r2_1_1794068273  Rodada de teste do botão "Nova rodada" do painel gráfico (07/11), fora do lote experimental.

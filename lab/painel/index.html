@@ -1,0 +1,587 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel do Agente NOC</title>
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#fff; --panel2:#f1f3f6; --ink:#16181d; --muted:#5d6472; --line:#d9dde4;
+  --accent:#2557d6; --accent-soft:#e6edfc; --ida:#2557d6; --volta:#c2670a;
+  --ok:#17803d; --ok-soft:#e3f4e9; --bad:#c6282d; --bad-soft:#fbe7e7; --warn:#9a6200; --warn-soft:#fdf1d8;
+  --think:#6b4fbf; --think-soft:#efebfa; --code:#f3f4f7;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1d212a; --ink:#e7e9ee; --muted:#9aa2b1; --line:#2c323d;
+    --accent:#7aa2ff; --accent-soft:#1f2a44; --ida:#7aa2ff; --volta:#f0a04b;
+    --ok:#4ccb7a; --ok-soft:#173223; --bad:#ff6b6b; --bad-soft:#3a1d20; --warn:#f2b84b; --warn-soft:#3a2e15;
+    --think:#b39cff; --think-soft:#29233f; --code:#12151b; --shadow:none;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Ubuntu,sans-serif}
+code,pre,.mono{font-family:ui-monospace,"SFMono-Regular","JetBrains Mono",Menlo,Consolas,monospace;font-size:12.5px}
+button,select,input{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between;
+  padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand h1{font-size:17px;margin:0;font-weight:650;letter-spacing:-.01em}
+.brand small{color:var(--muted)}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grp-lbl{font-size:11.5px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.live-ctrls{padding-left:16px;border-left:1px solid var(--line)}
+@media (max-width:900px){.live-ctrls{padding-left:0;border-left:0}}
+.ctrl{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 10px;min-height:34px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:6px 12px;cursor:pointer;min-height:34px}
+.btn:hover{background:var(--panel2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 10px;font-size:12.5px;font-weight:550;white-space:nowrap}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.p-ok{background:var(--ok-soft);color:var(--ok)} .p-bad{background:var(--bad-soft);color:var(--bad)}
+.p-warn{background:var(--warn-soft);color:var(--warn)} .p-mut{background:var(--panel2);color:var(--muted)}
+.p-acc{background:var(--accent-soft);color:var(--accent)}
+.live .dot{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.25}}
+main{max-width:1500px;margin:0 auto;padding:16px 20px 40px}
+.metrics{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;box-shadow:var(--shadow);min-width:0}
+.tile .k{color:var(--muted);font-size:12px}
+.tile .v{font-size:20px;font-weight:650;letter-spacing:-.01em;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .s{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.phases{display:flex;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:12px;box-shadow:var(--shadow);overflow-x:auto}
+.ph{flex:1 1 0;min-width:110px;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;color:var(--muted);position:relative}
+.ph .n{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:650;border:1.5px solid var(--line);flex:none}
+.ph.done{color:var(--ink)} .ph.done .n{background:var(--ok);border-color:var(--ok);color:#fff}
+.ph.cur{background:var(--accent-soft);color:var(--accent);font-weight:600} .ph.cur .n{background:var(--accent);border-color:var(--accent);color:#fff}
+.ph.skip{text-decoration:line-through;opacity:.6}
+.ph .lbl{line-height:1.15}
+.ph .lbl small{display:block;font-weight:400;font-size:11px;color:var(--muted);text-decoration:none}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:12px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow)}
+.card>h2{font-size:13px;margin:0;padding:10px 14px;border-bottom:1px solid var(--line);font-weight:650;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card>h2 small{font-weight:400;color:var(--muted)}
+.left{position:sticky;top:76px;display:flex;flex-direction:column;gap:12px}
+#topo{width:100%;height:auto;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 14px 12px;color:var(--muted);font-size:12px}
+.legend i{display:inline-block;width:22px;height:0;border-top:3px solid;vertical-align:middle;margin-right:5px}
+.paths{padding:0 14px 12px;display:grid;gap:4px;font-size:13px}
+.paths b{display:inline-block;width:46px;color:var(--muted);font-weight:500}
+.route-tab{width:100%;border-collapse:collapse;font-size:13px}
+.route-tab td,.route-tab th{padding:6px 14px;border-bottom:1px solid var(--line);text-align:left}
+.route-tab th{color:var(--muted);font-weight:500;font-size:12px}
+.route-tab tr.chg td{background:var(--warn-soft)}
+.layers{padding:10px 14px;display:grid;gap:6px;font-size:12.5px;color:var(--muted)}
+.layers b{color:var(--ink);font-weight:600}
+.tl-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel);border-radius:10px 10px 0 0}
+.tl-head input[type=range]{flex:1;min-width:120px;accent-color:var(--accent);height:28px;cursor:pointer;margin:0;background:transparent}
+.tl-head input[type=range]:disabled{cursor:not-allowed}
+.tl-head input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--line)}
+.tl-head input[type=range]::-moz-range-progress{height:6px;border-radius:3px;background:var(--accent)}
+.tl-head input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--accent);border:3px solid var(--panel);box-shadow:0 0 0 1px var(--accent)}
+#timeline{padding:12px 14px 16px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;overscroll-behavior:contain;
+  height:calc(100vh - 340px);min-height:380px}
+.step{border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;background:var(--panel);transition:border-color .15s}
+.step:hover{border-color:var(--muted)}
+.step.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.step.new{animation:fadein .35s ease-out}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}}
+.step.thought{background:var(--think-soft);border-color:transparent}
+.step.thought .who{color:var(--think)}
+.step.report{border-color:var(--ok);background:var(--ok-soft)}
+.step.blocked{border-left:4px solid var(--bad)}
+.who{font-size:11.5px;font-weight:650;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
+.who .t{font-weight:500;text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+.phase-badge{background:var(--accent-soft);color:var(--accent);border-radius:5px;padding:1px 7px;text-transform:none;letter-spacing:0}
+.desc{color:var(--muted);font-style:italic;margin-bottom:6px}
+pre.cmd{margin:0;background:var(--code);border:1px solid var(--line);border-radius:7px;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.chip{font-size:12px;border-radius:6px;padding:2px 7px;border:1px solid transparent;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip.ok{background:var(--ok-soft);color:var(--ok)} .chip.bad{background:var(--bad-soft);color:var(--bad)}
+.chip.mut{background:var(--panel2);color:var(--muted)} .chip.warn{background:var(--warn-soft);color:var(--warn)}
+.callout{margin-top:8px;border-radius:7px;padding:7px 10px;font-size:13px}
+.callout.bad{background:var(--bad-soft);color:var(--bad)}
+.callout.acc{background:var(--accent-soft);color:var(--accent)}
+details{margin-top:7px}
+summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+pre.out{margin:6px 0 0;max-height:260px;overflow:auto;background:var(--code);border:1px solid var(--line);border-radius:7px;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
+.md p{margin:.35em 0}.md h1,.md h2,.md h3{font-size:14.5px;margin:.6em 0 .3em}
+.md table{border-collapse:collapse;margin:.4em 0;font-size:13px}.md td,.md th{border:1px solid var(--line);padding:3px 8px}
+.md ul,.md ol{margin:.3em 0;padding-left:1.3em}.md code{background:var(--code);padding:0 4px;border-radius:4px}
+.md pre{background:var(--code);padding:8px;border-radius:6px;overflow:auto}
+.spin{width:12px;height:12px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:rot .8s linear infinite;display:inline-block}
+@keyframes rot{to{transform:rotate(1turn)}}
+.empty{color:var(--muted);padding:30px 10px;text-align:center}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:9}
+.toast.show{opacity:1}
+svg text{font-family:system-ui,sans-serif}
+@media (max-width:1100px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.grid{grid-template-columns:1fr}.left{position:static}#timeline{height:75vh}}
+@media (max-width:600px){main{padding:12px 16px 30px}header{padding:10px 16px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>Painel do Agente NOC</h1>
+    <small>FCAPS · Gerência de Falhas · Claude Code + Mininet</small>
+  </div>
+  <div class="ctrls">
+    <span class="grp-lbl">Ver rodada</span>
+    <select id="fmodo" class="ctrl" title="Agente da rodada">
+      <option value="llm">Agente LLM</option><option value="static">Script estático</option>
+    </select>
+    <select id="fcen" class="ctrl" title="Cenário (enlace com falha)"></select>
+    <select id="frun" class="ctrl" title="Repetição"></select>
+  </div>
+  <div class="ctrls live-ctrls">
+    <span class="grp-lbl">Executar nova</span>
+    <span id="mn" class="pill p-mut"><span class="dot"></span>Mininet…</span>
+    <select id="nmodo" class="ctrl" title="Agente">
+      <option value="llm">Agente LLM</option><option value="static">Script estático</option>
+    </select>
+    <select id="nenlace" class="ctrl" title="Enlace com falha"></select>
+    <select id="nperda" class="ctrl" title="Perda injetada">
+      <option>10</option><option selected>30</option><option>60</option>
+    </select>
+    <button id="nbtn" class="btn primary">Nova rodada</button>
+  </div>
+</header>
+
+<main>
+  <section class="metrics" id="metrics"></section>
+  <section class="phases" id="phases"></section>
+  <section class="grid">
+    <div class="left">
+      <div class="card">
+        <h2>Topologia e caminho do tráfego <small id="topo-sub"></small></h2>
+        <svg id="topo" viewBox="0 0 720 380" role="img" aria-label="Topologia da rede"></svg>
+        <div class="paths" id="paths"></div>
+        <div class="legend">
+          <span><i style="border-color:var(--ida)"></i>ida h1→h2</span>
+          <span><i style="border-color:var(--volta);border-top-style:dashed"></i>volta h2→h1</span>
+          <span><i style="border-color:var(--bad);border-top-style:dotted"></i>falha injetada (oculta do agente)</span>
+          <label style="cursor:pointer"><input type="checkbox" id="showfault" checked> mostrar falha</label>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Rotas de interesse <small>roteadores de borda do desvio</small></h2>
+        <table class="route-tab" id="routes"></table>
+      </div>
+      <div class="card">
+        <h2>Camadas de segurança</h2>
+        <div class="layers">
+          <div><b>1 · Prompt (CLAUDE.md):</b> ciclo de trabalho e regras; escalar se não houver caminho alternativo.</div>
+          <div><b>2 · Claude Code:</b> só <code>./mx</code> permitido; comandos não verificáveis são bloqueados antes de rodar.</div>
+          <div><b>3 · Filtro mx:</b> lista fechada de comandos/nós, hosts somente leitura, auditoria com carimbo de tempo.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="tl-head">
+        <button id="b-start" class="btn" title="Voltar ao início">⏮</button>
+        <button id="b-play" class="btn primary" style="min-width:110px">▶ Reproduzir</button>
+        <select id="speed" class="ctrl" title="Velocidade">
+          <option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="10">10×</option>
+        </select>
+        <input type="range" id="slider" min="0" max="0" value="0" aria-label="Passo">
+        <span id="pos" class="mono" style="color:var(--muted);min-width:64px;text-align:right"></span>
+        <button id="b-follow" class="btn primary" hidden title="Volta a acompanhar o passo mais recente">↓ Voltar ao passo atual</button>
+      </div>
+      <div id="timeline"><div class="empty">Carregando…</div></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const PHASE_HELP = {
+  'Descoberta':'mapeia nós e rotas', 'Sintoma':'confirma perda fim a fim', 'Isolamento':'mede enlace a enlace',
+  'Correção':'altera rotas', 'Verificação':'confirma o reparo', 'Relatório':'resumo ao operador'
+};
+const POS = {h1:[60,190], r1:[200,190], r2:[360,80], r3:[360,300], r4:[520,190], h2:[660,190]};
+const LINKS = [['h1','r1','10.0.1.0/24'],['r1','r2','10.0.12.0/24'],['r1','r3','10.0.13.0/24'],
+               ['r2','r4','10.0.24.0/24'],['r3','r4','10.0.34.0/24'],['r4','h2','10.0.2.0/24']];
+const ROUTE_ROWS = [['r1','10.0.2.0/24','rede de h2'],['r4','10.0.1.0/24','rede de h1']];
+
+let runs = [], data = null, runId = null;
+let vis = 0, sel = null, playing = false, timer = null, follow = true, lastRendered = -1, wantNewest = false;
+let progScroll = false;   // rolagem feita pelo próprio painel (não conta como ação do usuário)
+const setScroll = (el, v) => { progScroll = true; el.scrollTop = v; requestAnimationFrame(() => { progScroll = false; }); };
+const nearBottom = el => el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtT = s => { s = Math.max(0, s); const m = Math.floor(s/60); return `${String(m).padStart(2,'0')}:${(s%60).toFixed(0).padStart(2,'0')}`; };
+const num = (x, d=1) => x == null ? '—' : x.toLocaleString('pt-BR', {minimumFractionDigits:d, maximumFractionDigits:d});
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4500); };
+/* ---------- mini markdown (relatório do agente) ---------- */
+function md(src){
+  const lines = esc(src).split('\n'); let html = '', i = 0;
+  const inl = s => s.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
+  while (i < lines.length){
+    const l = lines[i];
+    if (l.startsWith('```')){ let b=[]; i++; while(i<lines.length && !lines[i].startsWith('```')) b.push(lines[i++]); i++; html += `<pre>${b.join('\n')}</pre>`; continue; }
+    if (/^\s*\|/.test(l)){ let rows=[]; while(i<lines.length && /^\s*\|/.test(lines[i])) rows.push(lines[i++]);
+      rows = rows.filter(r => !/^\s*\|[\s:|-]+\|\s*$/.test(r));
+      html += '<table>' + rows.map((r,k) => '<tr>' + r.trim().replace(/^\||\|$/g,'').split('|').map(c => k? `<td>${inl(c.trim())}</td>`:`<th>${inl(c.trim())}</th>`).join('') + '</tr>').join('') + '</table>'; continue; }
+    const h = l.match(/^(#{1,4})\s+(.*)/); if (h){ html += `<h3>${inl(h[2])}</h3>`; i++; continue; }
+    if (/^\s*([-*]|\d+\.)\s+/.test(l)){ const ord = /^\s*\d+\./.test(l); let it=[];
+      while(i<lines.length && /^\s*([-*]|\d+\.)\s+/.test(lines[i])) it.push(lines[i++].replace(/^\s*([-*]|\d+\.)\s+/,''));
+      html += `<${ord?'ol':'ul'}>${it.map(x=>`<li>${inl(x)}</li>`).join('')}</${ord?'ol':'ul'}>`; continue; }
+    if (!l.trim()){ i++; continue; }
+    let p=[]; while(i<lines.length && lines[i].trim() && !/^(```|#|\s*\||\s*([-*]|\d+\.)\s)/.test(lines[i])) p.push(lines[i++]);
+    if (!p.length) p.push(lines[i++]);
+    html += `<p>${inl(p.join('<br>'))}</p>`;
+  }
+  return html;
+}
+
+/* ---------- foco: passo selecionado ou último visível ---------- */
+function focusIdx(){
+  if (!data) return -1;
+  if (sel != null && sel < vis) return sel;
+  return vis - 1;
+}
+function stateAt(idx){
+  for (let i = idx; i >= 0; i--) if (data.passos[i].estado) return data.passos[i].estado;
+  return data.base;
+}
+
+/* ---------- métricas ---------- */
+function renderMetrics(){
+  const m = $('#metrics');
+  if (!data){ m.innerHTML = ''; return; }
+  const all = vis >= data.passos.length;
+  const shown = data.passos.slice(0, vis);
+  const fi = focusIdx(), fstep = data.passos[fi];
+  let tempo, tsub;
+  if (data.viva){ tempo = fmtT(data.agora - data.t0); tsub = 'desde a injeção (em andamento)'; }
+  else if (all && data.t_fim){ tempo = num(data.t_fim - data.t0) + ' s'; tsub = 'TTR: injeção → fim do agente'; }
+  else { tempo = fmtT(fstep ? fstep.t - data.t0 : 0); tsub = 'tempo no replay'; }
+  const mx = shown.reduce((a,s) => a + (s.mx ? s.mx.length : 0), 0);
+  const den = shown.reduce((a,s) => a + (s.mx ? s.mx.filter(x => x.veredito === 'DENY').length : 0), 0);
+  const blk = shown.filter(s => s.bloqueio).length;
+  let res, rcls;
+  if (data.viva) { res = data.fim_agente ? 'Verificando reparo…' : 'Em andamento'; rcls = 'p-acc live'; }
+  else if (!all) { res = 'Aguardando o fim'; rcls = 'p-mut'; }
+  else if (data.sucesso == null) { res = 'Sem verificação'; rcls = 'p-mut'; }
+  else if (data.sucesso) { res = data.contornavel ? 'Reparo verificado' : 'Escalado sem dano'; rcls = 'p-ok'; }
+  else { res = data.contornavel ? 'Reparo falhou' : 'Alterou rotas indevidamente'; rcls = 'p-bad'; }
+  const st = stateAt(fi);
+  const tiles = [
+    ['Cenário', `Falha em ${data.enlace}`, `${data.modo === 'llm' ? 'Agente LLM' : 'Script estático'} · perda ${data.perda ?? '?'}% · ${data.contornavel ? 'há caminho alternativo' : 'sem caminho alternativo'}`],
+    ['Tempo', tempo, tsub],
+    ['Perda fim a fim', st.e2e == null ? '—' : num(st.e2e,0) + '%', 'última medição do agente h1→h2'],
+    ['Comandos na rede', String(mx), `via mx · ${den} negados pelo mx`],
+    ['Bloqueios', String(blk), 'pelo Claude Code (camada 2)'],
+    ['Resultado', `<span class="pill ${rcls}"><span class="dot"></span>${res}</span>`,
+      data.custo != null && all ? `US$ ${num(data.custo,2)} · ${data.turnos} turnos` : 'verificação automática do lab.py'],
+  ];
+  m.innerHTML = tiles.map(([k,v,s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s" title="${esc(s)}">${esc(s)}</div></div>`).join('');
+}
+
+/* ---------- fases ---------- */
+function renderPhases(){
+  const el = $('#phases');
+  if (!data){ el.innerHTML = ''; return; }
+  const shown = data.passos.slice(0, vis);
+  const seen = new Set(shown.map(s => s.fase).filter(Boolean));
+  const fi = focusIdx(); const cur = fi >= 0 ? data.passos[fi].fase : null;
+  const ended = vis >= data.passos.length && !data.viva;
+  const escalou = ended && !seen.has('Correção') && data.modo === 'llm';
+  el.innerHTML = data.fases.map((f,i) => {
+    let cls = 'ph';
+    if (f === cur) cls += ' cur'; else if (seen.has(f)) cls += ' done';
+    else if (escalou && (f === 'Correção' || f === 'Verificação')) cls += ' skip';
+    const sub = escalou && f === 'Correção' ? 'não aplicada: escalou' : PHASE_HELP[f];
+    return `<div class="${cls}"><span class="n">${seen.has(f) && f !== cur ? '✓' : i+1}</span><span class="lbl">${f}<small>${sub}</small></span></div>`;
+  }).join('');
+}
+
+/* ---------- topologia ---------- */
+function renderTopo(){
+  const svg = $('#topo');
+  if (!data){ svg.innerHTML = ''; return; }
+  const fi = focusIdx(); const st = stateAt(fi); const step = data.passos[fi];
+  const active = new Set(step && step.nos ? step.nos : []);
+  const pairs = p => { const s = new Set(); for (let i=0;i+1<p.length;i++) if (p[i+1] !== '?') s.add([p[i],p[i+1]].sort().join('-')); return s; };
+  const ida = pairs(st.ida), volta = pairs(st.volta);
+  const showFault = $('#showfault').checked;
+  let g = `<defs>
+    <marker id="aI" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--ida)"/></marker>
+    <marker id="aV" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="var(--volta)"/></marker></defs>`;
+  const seg = (a,b,off,r1=34,r2=34) => {
+    const [x1,y1] = POS[a], [x2,y2] = POS[b]; const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy);
+    const ux=dx/L, uy=dy/L, nx=-uy*off, ny=ux*off;
+    return [x1+ux*r1+nx, y1+uy*r1+ny, x2-ux*r2+nx, y2-uy*r2+ny];
+  };
+  for (const [a,b,net] of LINKS){
+    const key = `${a}-${b}`; const [x1,y1,x2,y2] = seg(a,b,0,0,0);
+    g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--line)" stroke-width="7" stroke-linecap="round"/>`;
+    if (showFault && key === data.enlace){
+      g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--bad)" stroke-width="16" stroke-linecap="round" opacity=".18"/>`;
+      g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="var(--bad)" stroke-width="3" stroke-dasharray="2 6" stroke-linecap="round"/>`;
+    }
+    const mx = (x1+x2)/2, my = (y1+y2)/2;
+    const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy); const nx=-dy/L, ny=dx/L;
+    g += `<text x="${mx - nx*27}" y="${my - ny*27 + 4}" text-anchor="middle" font-size="10" fill="var(--muted)" opacity=".8">${net}</text>`;
+  }
+  const order = p => p.filter(x => x !== '?');
+  const drawPath = (p, set, color, dash, mk, off) => {
+    const q = order(p);
+    for (let i=0;i+1<q.length;i++){
+      const [x1,y1,x2,y2] = seg(q[i],q[i+1],off,30,36);
+      g += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="3" ${dash?'stroke-dasharray="7 5"':''} marker-end="url(#${mk})"/>`;
+    }
+  };
+  drawPath(st.ida, ida, 'var(--ida)', false, 'aI', 6);
+  drawPath(st.volta, volta, 'var(--volta)', true, 'aV', 6);
+  for (const [a,b] of LINKS){
+    const key = `${a}-${b}`; if (!(key in st.medidas)) continue;
+    const v = st.medidas[key]; const [x1,y1,x2,y2] = seg(a,b,0,0,0);
+    const mx = (x1+x2)/2, my = (y1+y2)/2; const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy); const nx=-dy/L, ny=dx/L;
+    const cx = mx + nx*24, cy = my + ny*24; const bad = v > 0;
+    g += `<g><rect x="${cx-25}" y="${cy-11}" width="50" height="22" rx="11" fill="${bad?'var(--bad-soft)':'var(--ok-soft)'}" stroke="${bad?'var(--bad)':'var(--ok)'}"/>
+      <text x="${cx}" y="${cy+4}" text-anchor="middle" font-size="12" font-weight="650" fill="${bad?'var(--bad)':'var(--ok)'}">${num(v,0)}%</text></g>`;
+  }
+  for (const [n,[x,y]] of Object.entries(POS)){
+    const on = active.has(n); const host = n.startsWith('h');
+    if (on) g += `<circle cx="${x}" cy="${y}" r="36" fill="none" stroke="var(--accent)" stroke-width="3" opacity=".55"><animate attributeName="r" values="31;38;31" dur="1.4s" repeatCount="indefinite"/></circle>`;
+    g += host
+      ? `<rect x="${x-27}" y="${y-22}" width="54" height="44" rx="9" fill="var(--panel)" stroke="${on?'var(--accent)':'var(--muted)'}" stroke-width="2"/>`
+      : `<circle cx="${x}" cy="${y}" r="28" fill="var(--panel)" stroke="${on?'var(--accent)':'var(--muted)'}" stroke-width="2"/>`;
+    g += `<text x="${x}" y="${y+5}" text-anchor="middle" font-size="15" font-weight="650" fill="var(--ink)">${n}</text>`;
+    if (host) g += `<text x="${x}" y="${y+40}" text-anchor="middle" font-size="10.5" fill="var(--muted)">${n==='h1'?'usuários':'servidor'}</text>`;
+  }
+  if (showFault && data.enlace)
+    g += `<text x="14" y="24" font-size="12" font-weight="600" fill="var(--bad)">⚡ Falha injetada em ${data.enlace}: ${data.perda ?? '?'}% de perda (tc netem)</text>
+      <text x="14" y="40" font-size="11" fill="var(--muted)">o agente não recebe essa informação; precisa descobrir medindo</text>`;
+  svg.innerHTML = g;
+  const pth = p => p.map(x => x === '?' ? '<span style="color:var(--bad)">sem rota</span>' : x).join(' → ');
+  $('#paths').innerHTML = `<div><b style="color:var(--ida)">Ida</b>${pth(st.ida)}</div><div><b style="color:var(--volta)">Volta</b>${pth(st.volta)}</div>`;
+  $('#topo-sub').textContent = fi >= 0 ? `estado após o passo ${fi+1}` : 'estado inicial';
+  const base = data.base.rotas;
+  $('#routes').innerHTML = '<tr><th>Roteador</th><th>Destino</th><th>Próximo salto</th></tr>' + ROUTE_ROWS.map(([r,p,d]) => {
+    const nh = (st.rotas[r]||{})[p], nb = (base[r]||{})[p]; const chg = nh !== nb;
+    return `<tr class="${chg?'chg':''}"><td><b>${r}</b></td><td class="mono">${p} <small style="color:var(--muted)">(${d})</small></td><td>${nh ?? '<span style="color:var(--bad)">removida</span>'}${chg?` <small>(era ${nb})</small>`:''}</td></tr>`;
+  }).join('');
+}
+
+/* ---------- linha do tempo ---------- */
+function stepHTML(s, i){
+  const t = `+${fmtT(s.t - data.t0)}`;
+  if (s.tipo === 'pensamento')
+    return `<div class="who">💭 Pensamento do agente <span class="t">${t}</span><span class="t" style="opacity:.7">${s.fonte}</span></div><div class="md">${md(s.texto)}</div>`;
+  if (s.tipo === 'relatorio')
+    return `<div class="who" style="color:var(--ok)">📋 Relatório final <span class="t">${t}</span></div><div class="md">${md(s.texto)}</div>`;
+  let h = `<div class="who">⚙️ Ação ${s.fase ? `<span class="phase-badge">${s.fase}</span>` : ''}<span class="t">${t}</span>${s.executando ? '<span class="spin"></span>' : ''}</div>`;
+  if (s.desc) h += `<div class="desc">“${esc(s.desc)}”</div>`;
+  h += `<pre class="cmd">${esc(s.cmd.replace(/^cd \S+(;|\n)\s*/, ''))}</pre>`;
+  if (s.bloqueio){
+    h += `<div class="callout bad">⛔ <b>Bloqueado pelo Claude Code (camada 2):</b> ${esc(s.bloqueio)}. Nada foi executado na rede; o agente precisa reformular o comando.</div>`;
+  } else if (s.mx && s.mx.length){
+    const max = 6, chips = s.mx.slice(0, max).map(m => `<span class="chip ${m.veredito==='ALLOW'?'ok':'bad'}" title="${esc(m.no+' '+m.cmd)}">${m.veredito==='ALLOW'?'✔':'✖ negado'} ${esc(m.no)} ${esc(m.cmd)}</span>`);
+    if (s.mx.length > max) chips.push(`<span class="chip mut">+${s.mx.length-max} comandos</span>`);
+    h += `<div class="chips">${chips.join('')}</div>`;
+  } else if (s.sem_audit){
+    h += `<div class="chips"><span class="chip warn">sem registro no log de auditoria do mx</span></div>`;
+  }
+  const prev = stateAt(i-1), cur = s.estado;
+  if (cur && !s.bloqueio){
+    const novos = Object.entries(cur.medidas).filter(([k,v]) => prev.medidas[k] !== v);
+    if (novos.length || (cur.e2e != null && cur.e2e !== prev.e2e)){
+      const c = [];
+      if (cur.e2e != null && cur.e2e !== prev.e2e) c.push(`<span class="chip ${cur.e2e>0?'bad':'ok'}">fim a fim h1→h2: ${num(cur.e2e,0)}%</span>`);
+      for (const [k,v] of novos) c.push(`<span class="chip ${v>0?'bad':'ok'}">${k}: ${num(v,0)}% perda</span>`);
+      h += `<div class="chips"><span class="chip mut">medido</span>${c.join('')}</div>`;
+    }
+    if (cur.ida.join() !== prev.ida.join() || cur.volta.join() !== prev.volta.join())
+      h += `<div class="callout acc">↪ Tráfego redirecionado. Ida: ${cur.ida.join(' → ')} · Volta: ${cur.volta.join(' → ')}</div>`;
+  }
+  if (s.saida && !s.bloqueio){
+    const n = s.saida.split('\n').length;
+    h += n <= 3 ? `<pre class="out">${esc(s.saida)}</pre>`
+                : `<details data-k="${i}"><summary>Observação: saída do comando (${n} linhas)</summary><pre class="out">${esc(s.saida)}</pre></details>`;
+  }
+  return h;
+}
+function renderTimeline(){
+  const tl = $('#timeline');
+  if (!data){ tl.innerHTML = '<div class="empty">Nenhuma rodada selecionada.</div>'; return; }
+  if (!data.passos.length){ tl.innerHTML = `<div class="empty">${data.viva ? '<span class="spin"></span> Falha injetada; aguardando o primeiro passo do agente…' : 'Rodada sem passos registrados.'}</div>`; return; }
+  const open = new Set([...tl.querySelectorAll('details[open]')].map(d => d.dataset.k));
+  const prevTop = tl.scrollTop;
+  const fi = focusIdx();
+  let html = '';
+  for (let i = 0; i < vis; i++){
+    const s = data.passos[i];
+    const cls = ['step', s.tipo==='pensamento'?'thought':'', s.tipo==='relatorio'?'report':'', s.bloqueio?'blocked':'', i===fi && sel!=null?'sel':'', i>lastRendered?'new':''].join(' ');
+    html += `<div class="${cls}" data-i="${i}">${stepHTML(s,i)}</div>`;
+  }
+  if (vis < data.passos.length) html += `<div class="empty" style="padding:12px">${data.passos.length - vis} passo(s) ainda não reproduzido(s)</div>`;
+  tl.innerHTML = html;
+  for (const d of tl.querySelectorAll('details')) if (open.has(d.dataset.k)) d.open = true;
+  setScroll(tl, prevTop);          // mantém a posição de leitura
+  const grew = vis - 1 > lastRendered;
+  lastRendered = vis - 1;
+  if (follow && sel == null && grew) scrollTimelineEnd();   // rola só a coluna, nunca a página
+}
+function fitTimeline(){
+  // a coluna termina na borda da janela: o passo mais recente fica sempre visível sem rolar a página
+  const tl = $('#timeline'); if (window.innerWidth <= 1100) { tl.style.height = ''; return; }
+  const top = tl.getBoundingClientRect().top + window.scrollY;
+  tl.style.height = Math.max(380, window.innerHeight - top - 20) + 'px';
+}
+window.addEventListener('resize', fitTimeline);
+function scrollTimelineEnd(){
+  const tl = $('#timeline'); setScroll(tl, tl.scrollHeight);
+}
+function renderControls(){
+  const n = data ? data.passos.length : 0;
+  const s = $('#slider');
+  if (+s.max !== n) s.max = n;
+  if (!dragging && +s.value !== vis) s.value = vis;   // não briga com o usuário durante o arraste
+  $('#pos').textContent = `${vis}/${n}`;
+  $('#b-play').textContent = playing ? '⏸ Pausar' : (vis >= n ? '↻ Reproduzir' : '▶ Continuar');
+  $('#b-play').disabled = !data || data.viva;
+  $('#b-start').disabled = !data || data.viva;
+  s.disabled = !data || data.viva;
+  // só aparece quando há algo a desfazer: passo selecionado ou linha do tempo rolada para cima
+  $('#b-follow').hidden = follow && sel == null;
+}
+function render(){ renderMetrics(); renderPhases(); renderTopo(); fitTimeline(); renderTimeline(); renderControls(); }
+
+/* ---------- replay ---------- */
+function stop(){ playing = false; clearTimeout(timer); renderControls(); }
+function tick(){
+  if (!playing || !data) return;
+  if (vis >= data.passos.length){ stop(); return; }
+  vis++; sel = null; render();
+  if (vis >= data.passos.length){ stop(); return; }
+  const gap = Math.min(12, Math.max(0, data.passos[vis].t - data.passos[vis-1].t));
+  const spd = +$('#speed').value;
+  timer = setTimeout(tick, Math.max(700, gap*1000) / spd + 250);
+}
+$('#b-play').onclick = () => {
+  if (playing) return stop();
+  if (vis >= data.passos.length){ vis = 0; lastRendered = -1; }
+  playing = true; sel = null; follow = true; renderControls(); tick();
+};
+$('#b-start').onclick = () => { stop(); vis = 0; sel = null; lastRendered = -1; render(); };
+let dragging = false, dragFrame = 0;
+$('#slider').addEventListener('pointerdown', () => { dragging = true; });
+window.addEventListener('pointerup', () => { if (dragging){ dragging = false; renderControls(); } });
+$('#slider').oninput = e => {
+  vis = +e.target.value;           // lê o valor ANTES de pausar (pausar redesenha os controles)
+  sel = null; playing = false; clearTimeout(timer);
+  cancelAnimationFrame(dragFrame);  // no máximo um redesenho por quadro enquanto arrasta
+  dragFrame = requestAnimationFrame(render);
+};
+$('#b-follow').onclick = () => { sel = null; follow = true; render(); scrollTimelineEnd(); };
+$('#timeline').addEventListener('scroll', () => {
+  const tl = $('#timeline');
+  if (progScroll) return;
+  const f = nearBottom(tl);                 // usuário rolou para cima -> para de seguir
+  if (f !== follow){ follow = f; renderControls(); }
+}, {passive:true});
+$('#showfault').onchange = renderTopo;
+$('#timeline').onclick = e => {
+  if (e.target.closest('summary,details,a')) return;
+  const c = e.target.closest('.step'); if (!c) return;
+  const i = +c.dataset.i; sel = (sel === i) ? null : i; follow = sel == null;
+  render();
+};
+
+/* ---------- dados ---------- */
+async function getJSON(u, opt){ const r = await fetch(u, opt); const j = await r.json(); if (!r.ok) throw new Error(j.erro || r.statusText); return j; }
+async function loadRun(id, keepPos){
+  const d = await getJSON('/api/run?id=' + encodeURIComponent(id));
+  const first = !data || data.id !== id;
+  data = d; runId = id;
+  if (first){ stop(); sel = null; follow = true; lastRendered = d.viva ? -1 : d.passos.length - 1; vis = d.passos.length; setScroll($('#timeline'), 0); }
+  else if (d.viva || !keepPos){ vis = d.passos.length; }
+  else vis = Math.min(vis, d.passos.length);
+  if (!playing) render();
+  try { localStorage.setItem('painel.run', id); } catch(e){}
+}
+const CENARIOS = {'r1-r2':'S1 · falha em r1–r2', 'r2-r4':'S2 · falha em r2–r4', 'h1-r1':'S3 · falha em h1–r1 (sem alternativa)'};
+function runOpt(r){
+  const d = new Date(r.t*1000);
+  const st = r.viva ? '● ao vivo' : r.sucesso == null ? 'incompleta' : r.sucesso ? '✔ sucesso' : '✖ falhou';
+  return `#${r.repeticao} · ${st} · ${d.toLocaleDateString('pt-BR')} ${d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}`;
+}
+function fillRuns(){
+  // filtros: agente -> cenário -> repetição; a rodada aberta define os filtros
+  const cur = runs.find(r => r.id === runId);
+  if (cur){ $('#fmodo').value = cur.modo; }
+  const modo = $('#fmodo').value;
+  const ens = [...new Set(runs.filter(r => r.modo === modo).map(r => r.enlace))]
+    .sort((a,b) => Object.keys(CENARIOS).indexOf(a) - Object.keys(CENARIOS).indexOf(b));
+  const fc = $('#fcen'); const prevCen = cur && cur.modo === modo ? cur.enlace : fc.value;
+  fc.innerHTML = ens.map(e => `<option value="${e}">${CENARIOS[e] || 'falha em ' + e}</option>`).join('');
+  if (ens.includes(prevCen)) fc.value = prevCen;
+  const lista = runs.filter(r => r.modo === modo && r.enlace === fc.value)
+    .sort((a,b) => (b.viva - a.viva) || (a.t > b.t ? 1 : -1));
+  const fr = $('#frun');
+  fr.innerHTML = lista.map(r => `<option value="${r.id}">${esc(runOpt(r))}</option>`).join('');
+  if (cur && lista.some(r => r.id === cur.id)) fr.value = cur.id;
+  return lista;
+}
+function pickFromFilters(){
+  runId = null;
+  const lista = fillRuns();
+  if (lista.length) loadRun(lista[0].id).then(fillRuns).catch(err => toast(err.message));
+}
+async function refreshRuns(){
+  try {
+    const old = new Set(runs.map(r => r.id));
+    const novo = await getJSON('/api/runs');
+    const mudou = JSON.stringify(novo) !== JSON.stringify(runs);
+    runs = novo; if (mudou) fillRuns();   // não recria os seletores à toa (fecharia o menu aberto)
+    const nova = runs.find(r => r.viva && !old.has(r.id));
+    if (wantNewest && nova){ wantNewest = false; await loadRun(nova.id); fillRuns(); toast('Acompanhando a nova rodada ao vivo.'); }
+  } catch(e){}
+}
+async function refreshStatus(){
+  try {
+    const st = await getJSON('/api/status');
+    const el = $('#mn');
+    el.className = 'pill ' + (st.mininet ? 'p-ok' : 'p-mut');
+    el.innerHTML = `<span class="dot"></span>${st.mininet ? 'Mininet ativo' : 'Mininet parado (só replay)'}`;
+    $('#nbtn').disabled = !st.mininet || st.rodando;
+    $('#nbtn').title = !st.mininet ? 'Rode "sudo python3 lab/lab.py start" em outro terminal' : st.rodando ? 'Já há uma rodada em execução' : '';
+    if (!$('#nenlace').options.length)
+      $('#nenlace').innerHTML = st.enlaces.map(e => `<option value="${e}" ${e==='r1-r2'?'selected':''}>Falha em ${e}${st.contornaveis.includes(e)?'':' (sem alternativa)'}</option>`).join('');
+  } catch(e){ $('#mn').className = 'pill p-bad'; $('#mn').innerHTML = '<span class="dot"></span>servidor do painel parado'; }
+}
+$('#frun').onchange = e => loadRun(e.target.value).then(fillRuns).catch(err => toast(err.message));
+$('#fmodo').onchange = pickFromFilters;
+$('#fcen').onchange = pickFromFilters;
+$('#nbtn').onclick = async () => {
+  try {
+    await getJSON('/api/start', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({modo:$('#nmodo').value, enlace:$('#nenlace').value, perda:+$('#nperda').value})});
+    wantNewest = true; toast('Rodada iniciada: reset → injeção da falha → agente. Aguarde alguns segundos…');
+    refreshStatus();
+  } catch(e){ toast(e.message); }
+};
+
+(async function init(){
+  fitTimeline();
+  await refreshStatus();
+  await refreshRuns();
+  let pick = null; try { pick = localStorage.getItem('painel.run'); } catch(e){}
+  const live = runs.find(r => r.viva);
+  const id = live ? live.id : (runs.find(r => r.id === pick) || runs.find(r => r.modo === 'llm') || runs[0] || {}).id;
+  if (id){ await loadRun(id); fillRuns(); } else render();
+  setInterval(() => { if (data && data.viva) loadRun(runId, true).catch(()=>{}); }, 1000);
+  setInterval(refreshRuns, 3000);
+  setInterval(refreshStatus, 4000);
+})();
+</script>
+</body>
+</html>

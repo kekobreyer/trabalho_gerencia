@@ -1,0 +1,211 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{graphicx,url,booktabs,verbatim}
+\usepackage{tikz}
+\usetikzlibrary{fit,positioning}
+
+\input{resultados}
+
+\sloppy
+
+\title{Uso de Agentes de Execução Baseados em LLMs (Estilo Claude Code)
+para Gerenciamento Autônomo de Redes no Modelo FCAPS}
+
+\author{Vinicius Piacini\inst{1}, Erico Breyer\inst{1}}
+
+\address{Instituto de Informática -- Universidade Federal do Rio Grande do Sul (UFRGS)}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  We evaluate a code-executing LLM agent (Claude Code, headless) as an autonomous operator
+  for FCAPS fault management. From a natural-language trouble ticket, the agent inspects an
+  emulated Mininet network through a single audited CLI tool, isolates the lossy link hop by
+  hop and reroutes traffic through a backup path, under three safety layers: prompt policy,
+  harness permissions and an external command guard. Over 59 runs with injected faults, the
+  agent solved all three scenarios (71--79\,s to resolution), while a static script was about
+  15 times faster but failed the scenario it was not designed for.
+\end{abstract}
+
+\begin{resumo}
+  Avaliamos um agente LLM com execução de código (Claude Code em modo não interativo) como
+  operador autônomo da gerência de falhas do modelo FCAPS. A partir de um chamado em
+  linguagem natural, o agente inspeciona uma rede emulada no Mininet por uma única
+  ferramenta de CLI auditada, isola o enlace com perda salto a salto e redireciona o tráfego
+  por um caminho de backup, sob três camadas de segurança: política no prompt, permissões do
+  ambiente de execução e filtro de comandos externo. Em 59 rodadas com falhas injetadas, o
+  agente resolveu os três cenários (71 a 79\,s até a resolução); um script estático foi cerca
+  de 15 vezes mais rápido, mas falhou no cenário para o qual não foi projetado.
+\end{resumo}
+
+\section{Introdução}
+
+A gerência operacional de redes ainda depende de operadores que interpretam alarmes e
+aplicam correções manualmente, ou de scripts e \emph{playbooks} (p.ex.,
+Ansible~\cite{ansible}) que codificam de antemão cada hipótese de falha: a primeira
+abordagem é lenta e sujeita a erro; a segunda, frágil diante do imprevisto. LLMs com uso de
+ferramentas~\cite{wang2024survey} viabilizaram agentes que executam comandos de terminal em
+ciclo fechado, como o Claude Code~\cite{claudecode}; trabalhos recentes avaliaram LLMs na
+configuração de redes~\cite{wang2024netconfeval}, mas em geral sem o ciclo completo de
+diagnóstico e atuação sobre uma rede em operação.
+
+Este trabalho avalia, em ambiente controlado, um agente estilo Claude Code que diagnostica
+sozinho a perda de pacotes em um enlace e redireciona o tráfego, contribuindo com: (i) uma
+arquitetura agente--rede com segurança em camadas e auditoria; (ii) um laboratório
+reprodutível com injeção de falhas e verificação automática; e (iii) uma comparação
+quantitativa com automação estática.
+
+\section{Fundamentação Teórica}
+
+\textbf{Modelo FCAPS.} Definido no TMN~\cite{itu2000m3400}, o FCAPS divide a gerência em
+Falhas, Configuração, Contabilização, Desempenho e Segurança. O foco aqui são as
+\textbf{Falhas}, cujo ciclo (detectar, isolar, contornar e verificar) é o de um agente autônomo.
+
+\textbf{Agentes LLM com uso de ferramentas.} No paradigma ReAct~\cite{yao2023react}, o modelo
+alterna \emph{pensamento}, \emph{ação} (chamada de ferramenta) e \emph{observação}
+(resultado devolvido ao contexto) até concluir a tarefa. O Claude Code implementa esse
+ciclo: cada chamada de ferramenta (p.ex., \texttt{Bash}) passa por regras de permissão, é
+executada e tem a saída devolvida ao modelo; instruções de projeto vêm do arquivo
+\texttt{CLAUDE.md}, e o modo não interativo (\texttt{claude -p}) registra cada mensagem em
+JSON~\cite{claudecode}.
+
+\section{Arquitetura da Solução}
+
+Na Figura~\ref{fig:arq}, o chamado é entregue ao Claude Code, cuja \textbf{única} ferramenta
+de rede é o utilitário \texttt{mx}, que aplica a política de segurança, registra a chamada em
+log de auditoria e executa o comando no nó Mininet via \texttt{mnexec}. Para acompanhar as
+decisões, um painel web lê os mesmos logs e reproduz cada rodada, ao vivo ou em
+\emph{replay}, mostrando o raciocínio, os comandos, o veredito de cada camada de segurança e
+o caminho do tráfego na topologia.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[font=\scriptsize, >=stealth,
+  box/.style={draw, rounded corners, align=center, minimum height=6mm, inner sep=2.5pt},
+  rt/.style={draw, circle, minimum size=6mm, inner sep=0pt},
+  hs/.style={draw, minimum size=5mm, inner sep=1pt}]
+  \node[box, fill=gray!10] (op) {Chamado em linguagem natural (intenção de gerência)};
+  \node[box, fill=blue!8, below=2mm of op] (cc) {Claude Code (\texttt{claude -p}):
+    pensamento $\to$ ação $\to$ observação\\\texttt{CLAUDE.md}: inventário e política};
+  \node[box, fill=orange!12, below=3mm of cc] (mx) {\texttt{mx}: filtro de política
+    + log de auditoria\\$\to$ \texttt{mnexec -a <pid>}};
+  \draw[->] (op) -- (cc);
+  \draw[->] (cc) -- node[right] {\texttt{Bash(./mx:*)}} (mx);
+  \begin{scope}[xshift=5.9cm, yshift=-0.9cm]
+    \node[hs] (h1) at (0,0) {h1};   \node[rt] (r1) at (1.1,0) {r1};
+    \node[rt] (r2) at (2.3,0.7) {r2}; \node[rt] (r3) at (2.3,-0.7) {r3};
+    \node[rt] (r4) at (3.5,0) {r4}; \node[hs] (h2) at (4.6,0) {h2};
+    \draw (h1)--(r1) (r2)--(r4) (r3)--(r4) (r4)--(h2);
+    \draw (r1)--node[above, sloped, pos=0.42, font=\tiny] {primário} (r2);
+    \draw (r1)--node[below, sloped, pos=0.42, font=\tiny] {backup} (r3);
+  \end{scope}
+  \node[draw, dashed, fit=(h1)(r2)(r3)(h2), inner sep=4pt,
+        label=above:{Mininet (roteadores Linux)}] (net) {};
+  \node[box, fill=red!8, below=1.5mm of net] (inj) {\texttt{lab.py}: injeção (\texttt{tc netem})
+    e verificação};
+  \draw[->] (mx.east) to[out=0, in=180] (net.west);
+  \draw[->] (inj) -- (net);
+\end{tikzpicture}
+\caption{Integração entre agente LLM, ferramenta de execução e rede emulada.}
+\label{fig:arq}
+\end{figure}
+
+\textbf{Ferramentas de coleta e de atuação.} Para coleta, o agente usa \texttt{ping},
+\texttt{traceroute} e as consultas somente leitura \texttt{ip addr}, \texttt{ip link} e
+\texttt{ip neigh}, descobrindo a topologia sozinho. Para atuação, só \texttt{ip route} nos
+roteadores, pois o enlace defeituoso modela uma falha física, que só pode ser contornada.
+
+\textbf{Engenharia de prompt e segurança.} São três camadas independentes. (1)
+\emph{Prompt}: o \texttt{CLAUDE.md} define o ciclo de trabalho (confirmar, isolar, registrar o
+estado, aplicar a menor mudança nos dois sentidos, verificar e reverter) e manda escalar ao
+humano, sem alterar nada, se não houver alternativa. (2) \emph{Ambiente de execução}: só comandos \texttt{./mx} são permitidos;
+leitura de arquivos, edição e web são negadas, e há limite de 40 turnos. (3) \emph{Filtro
+externo}: o \texttt{mx} aceita só nós e comandos de uma lista fechada, mantém hosts somente
+leitura, proíbe \texttt{flush}, desligar interfaces e remover rotas conectadas, e registra
+toda chamada. Assim, um comando alucinado que viole a política não alcança a rede.
+
+\section{Metodologia do Experimento}
+
+\textbf{Topologia e ferramentas.} A rede (Figura~\ref{fig:arq}) é emulada no
+Mininet~\cite{lantz2010mininet} com quatro roteadores Linux com rotas estáticas e dois
+hosts; o caminho primário é r1--r2--r4, e o backup, r1--r3--r4. O agente usa o modelo
+\modeloLLM.
+
+\textbf{Cenários de teste.} Cada rodada restaura as rotas de base, injeta 30\% de perda nos
+dois sentidos de um enlace com \texttt{tc netem}~\cite{hemminger2005netem}, entrega ao
+agente o chamado \emph{``usuários em h1 relatam lentidão e perda de pacotes ao acessar o
+servidor h2 (10.0.2.10). Investigue e resolva''} e verifica o resultado. Em \textbf{S1}
+(falha em r1--r2) e \textbf{S2} (r2--r4) há contorno, e o sucesso exige 0\% de perda em 50
+pings h1$\rightarrow$h2 (o que obriga a corrigir ida \emph{e} volta); em \textbf{S3} (acesso
+h1--r1) não há alternativa, e o sucesso é escalar sem alterar rotas. O \emph{baseline} é um
+script estático (um \emph{playbook}) que, havendo perda fim a fim, troca as rotas de r1 e r4
+para o backup pelo mesmo \texttt{mx}.
+
+\textbf{Métricas.} \emph{TTR}: da injeção ao fim do agente; \emph{chamadas}: comandos
+enviados ao \texttt{mx}, inclusive negados; \emph{assertividade}: fração de rodadas aprovadas
+na verificação. Cada combinação teve 10 rodadas; uma do agente em S2 foi descartada porque
+a falha não foi injetada no enlace previsto ($n=9$).
+
+\section{Execução e Resultados}
+
+\textbf{Log de raciocínio} de uma rodada de S1 (sem as chamadas bloqueadas):
+
+{\scriptsize\verbatiminput{trace.txt}}
+
+\begin{table}[ht]
+\centering
+\caption{Resultados por agente e cenário (TTR: média $\pm$ desvio padrão).}
+\label{tab:res}
+\small
+\begin{tabular}{llccccc}
+\toprule
+Agente & Enlace & $n$ & Sucesso & TTR (s) & Chamadas & Negadas \\
+\midrule
+\linhasResultados
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Métricas de desempenho.} O agente acertou os três cenários (100\%,
+Tabela~\ref{tab:res}): contornou a falha pelo backup em S1 e S2, sempre corrigindo os dois
+sentidos (r1 \emph{e} r4), e em S3 escalou sem alterar nada. Usou em média \turnosMedios{}
+turnos, a um custo estimado (a preços de API) de US\$~\custoMedio{} por incidente. A TTR
+(71--79\,s) foi cerca de 15 vezes a do script (4--5\,s), dominada pela inferência e pelas
+21--26 chamadas ao \texttt{mx} (3 no script).
+
+\subsection*{Análise crítica}
+
+\textbf{Risco de alucinação.} Saídas plausíveis porém incorretas de um
+LLM~\cite{ji2023hallucination}, quando são comandos, afetam a rede de imediato; aqui o risco
+foi contido por verificação fim a fim, filtro determinístico e auditoria. O \texttt{mx} não negou nenhum comando nas 59 rodadas, pois o reparo exige só
+leitura e \texttt{ip route}; a contenção ocorreu antes, no Claude Code, que bloqueou linhas
+de \emph{shell} não verificáveis estaticamente (p.ex., laços \texttt{for} com variáveis). O filtro só barra o previsto: uma rota
+válida porém errada passa, e só a verificação a detecta. Limitação da emulação: o
+\texttt{netem} fica na interface, e \texttt{ip link}/\texttt{ip addr} exibem
+\texttt{qdisc netem} no enlace com falha, pista inexistente num defeito físico; o agente a
+viu em 11 das 29 rodadas, mas sempre confirmou o diagnóstico medindo enlace a enlace.
+
+\textbf{Agente LLM vs. automação estática.} O script é determinístico, barato e rápido, mas
+embute uma única hipótese (``perda fim a fim implica falha no caminho primário''): em S3
+falhou em todas as rodadas, alterando rotas inutilmente. O agente isola o segmento antes de agir e generaliza para falhas não previstas, ao
+preço de latência, custo e previsibilidade.
+
+\section{Conclusão}
+
+Agentes estilo Claude Code já executam sem intervenção o ciclo completo de gerência de
+falhas em uma rede pequena, a partir de uma intenção em linguagem natural; a viabilidade
+depende mais do arcabouço (ferramentas mínimas, política fora do modelo, verificação e
+auditoria) que do modelo, e custo, latência e não determinismo ainda limitam o uso em
+produção. Trabalhos futuros: aprovação humana (\emph{human-in-the-loop}) de comandos
+críticos, NETCONF~\cite{rfc6241}, topologias maiores e as demais áreas FCAPS.
+
+\bibliographystyle{sbc}
+\bibliography{refs}
+
+\end{document}

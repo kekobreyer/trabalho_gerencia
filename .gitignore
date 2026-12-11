@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+lab/logs/painel_ultima_rodada.log
+ROADMAP.md
+Markdown to PDF*
+relatorio/SBC_Conferences_Template*.pdf

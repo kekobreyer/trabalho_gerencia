@@ -1,0 +1,38 @@
+#!/bin/bash
+# mx <nó> <comando...>: única ferramenta de rede do agente. Aplica a política de
+# segurança, registra a chamada em $MX_AUDIT e executa o comando no namespace do nó.
+node=${1:?uso: mx <nó> <comando...>}; shift
+cmd="$*"
+audit=${MX_AUDIT:-/tmp/mx_audit.log}
+log()  { echo "$(date +%s.%N) $1 $node $cmd" >> "$audit"; }
+deny() { log DENY; echo "NEGADO pela política: $1" >&2; exit 2; }
+run()  { [[ $MX_DRYRUN ]] || timeout 90 sudo mnexec -a "$pid" "$@"; }
+
+[[ $node =~ ^(h[12]|r[1-4])$ ]] || deny "nó desconhecido '$node'"
+pid=$([[ $MX_DRYRUN ]] || pgrep -f "mininet:$node\$" | head -1)
+[[ $pid || $MX_DRYRUN ]] || { echo "nó $node não está em execução" >&2; exit 1; }
+
+case $1 in
+  ping|traceroute|tracepath) ;;
+  ip)
+    [[ " $cmd " =~ \ -(n|netns|b|batch|force)\  ]] && deny "opção de ip não permitida"
+    words=(); for a in "${@:2}"; do [[ $a == -* ]] || words+=("$a"); done
+    obj=${words[0]} verb=${words[1]:-show}
+    case $obj in
+      r|ro|rou|route)
+        [[ $verb =~ ^(show|list|get|add|replace|change|del|delete)$ ]] || deny "ip route $verb"
+        if [[ $verb =~ ^(add|replace|change|del|delete)$ ]]; then
+          [[ $node == h* ]] && deny "hosts são somente leitura; altere apenas roteadores"
+          [[ $verb == del* ]] && run ip -4 route show proto kernel | grep -q "^${words[2]} " \
+            && deny "rota conectada ${words[2]} não pode ser removida"
+        fi ;;
+      a|addr|address|l|link|n|neigh|neighbor|neighbour)
+        [[ $verb =~ ^(show|list)$ ]] || deny "ip $obj é somente leitura" ;;
+      *) deny "ip $obj não permitido" ;;
+    esac ;;
+  *) deny "comando '$1' fora da lista permitida (ping, traceroute, tracepath, ip)" ;;
+esac
+
+log ALLOW
+[[ $MX_DRYRUN ]] && exit 0
+exec timeout 90 sudo mnexec -a "$pid" "$@"

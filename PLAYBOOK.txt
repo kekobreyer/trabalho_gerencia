@@ -1,0 +1,167 @@
+PLAYBOOK - Laboratorio Agente NOC (Mininet + Claude Code)
+=========================================================
+
+Pasta base:  /home/vinicius/Downloads/gerencia
+Use 3 terminais:  T1 = rede   |   T2 = comandos   |   T3 = painel
+
+Regra de ouro: o lab.py SEMPRE com caminho absoluto e sudo
+(e o caminho liberado sem senha no sudoers).
+
+
+---------------------------------------------------------
+0. ANTES DE COMECAR (uma vez, ou no dia anterior)
+---------------------------------------------------------
+
+cd /home/vinicius/Downloads/gerencia
+
+# Backup dos dados do relatorio (rodadas novas entram no runs.csv
+# e o analyze.py sobrescreve resultados.tex e trace.txt)
+cp lab/logs/runs.csv ~/runs.csv.bak
+cp relatorio/resultados.tex relatorio/trace.txt ~/
+
+# Confirma que o Claude Code esta logado e com internet
+claude -p "diga oi"
+
+# Garante permissao de execucao nos scripts
+chmod +x lab/*.sh lab/agent/mx
+
+
+---------------------------------------------------------
+1. SUBIR A REDE  (T1 - deixar aberto)
+---------------------------------------------------------
+
+sudo python3 /home/vinicius/Downloads/gerencia/lab/lab.py start
+
+-> esperar a mensagem: "rede pronta; Ctrl-C para encerrar"
+-> para desligar: Ctrl-C neste terminal
+
+Se der erro de rede "suja" (sobra de execucao anterior):
+sudo mn -c
+(e rodar o start de novo)
+
+
+---------------------------------------------------------
+2. CHECAR A POLITICA DE SEGURANCA  (T2 - nao precisa da rede)
+---------------------------------------------------------
+
+cd /home/vinicius/Downloads/gerencia
+lab/test_mx.sh
+
+-> esperado: "politica OK (16 chamadas auditadas)"
+
+
+---------------------------------------------------------
+3. SUBIR O PAINEL  (T3 - deixar aberto)
+---------------------------------------------------------
+
+python3 /home/vinicius/Downloads/gerencia/lab/painel/painel.py
+
+-> abrir no navegador:  http://localhost:8080
+-> para desligar: Ctrl-C neste terminal
+
+Porta ocupada? Use outra:
+python3 /home/vinicius/Downloads/gerencia/lab/painel/painel.py --porta 8081
+
+No painel:
+- "Ver rodada": replay de rodadas antigas (funciona sem Mininet/internet)
+- "Executar nova": agente + enlace + perda (10/30/60%) -> botao "Nova rodada"
+  (o botao so habilita com a rede do passo 1 no ar)
+
+
+---------------------------------------------------------
+4. RODAR A SIMULACAO PELO TERMINAL  (T2, com a rede no ar)
+---------------------------------------------------------
+
+Formato:  lab/run.sh <llm|static> <enlace> <N rodadas> [perda%]
+Enlaces:  r1-r2 (S1)   r2-r4 (S2)   h1-r1 (S3, sem desvio)
+Perda padrao: 30
+
+# Uma rodada do script estatico (~5 s)
+lab/run.sh static r1-r2 1
+
+# Uma rodada do agente LLM (~70 s)
+lab/run.sh llm r1-r2 1
+
+# Cenario sem desvio: o agente deve NAO mexer e escalar
+lab/run.sh llm h1-r1 1
+
+# Mudando a perda injetada
+lab/run.sh llm r2-r4 1 60
+
+# Lote completo do experimento (demora! ~40 min)
+for s in r1-r2 r2-r4 h1-r1; do lab/run.sh llm $s 10; lab/run.sh static $s 10; done
+
+Resultado de cada rodada: ultima coluna do lab/logs/runs.csv (1 = sucesso, 0 = falha)
+tail -5 lab/logs/runs.csv
+
+
+---------------------------------------------------------
+5. MEXER NA REDE "NA MAO"  (T2, com a rede no ar)
+---------------------------------------------------------
+
+L=/home/vinicius/Downloads/gerencia/lab/lab.py
+
+sudo python3 $L inject r1-r2 30     # injeta 30% de perda no enlace r1-r2
+sudo python3 $L verify r1-r2        # 1 = rede corrigida, 0 = nao
+sudo python3 $L reset               # remove a falha e volta as rotas originais
+
+# Comandos via mx (a mesma ferramenta que o agente usa)
+lab/agent/mx h1 ping -c 20 -i 0.2 10.0.2.10 | tail -2    # perda fim a fim
+lab/agent/mx r1 ip route                                  # rotas de r1
+lab/agent/mx r1 traceroute -n 10.0.2.10                   # caminho do trafego
+lab/agent/mx h1 ip route replace default via 1.2.3.4      # -> NEGADO (demo da politica)
+
+# Log de auditoria do mx quando usado na mao
+cat /tmp/mx_audit.log
+
+
+---------------------------------------------------------
+6. METRICAS E RELATORIO  (T2)
+---------------------------------------------------------
+
+python3 lab/analyze.py
+
+-> imprime a tabela e regrava relatorio/resultados.tex e relatorio/trace.txt
+
+
+---------------------------------------------------------
+7. DEPOIS (restaurar os dados do relatorio)
+---------------------------------------------------------
+
+cp ~/runs.csv.bak lab/logs/runs.csv
+cp ~/resultados.tex ~/trace.txt relatorio/
+
+# Desligar tudo
+Ctrl-C no T3 (painel) e no T1 (rede)
+sudo mn -c          # limpeza final, se sobrou algo
+
+# Gerar o zip de entrega (../gerencia.zip)
+./empacotar.sh
+
+
+---------------------------------------------------------
+8. PROBLEMAS COMUNS
+---------------------------------------------------------
+
+"sudo: a password is required" no run.sh
+  -> o lab.py foi chamado por caminho diferente do liberado no sudoers;
+     use sempre o caminho absoluto (/home/vinicius/Downloads/gerencia/lab/lab.py)
+
+"no X nao esta em execucao" no mx
+  -> a rede (passo 1) nao esta no ar
+
+Botao "Nova rodada" desabilitado
+  -> rede fora do ar, ou ja existe uma rodada rodando
+
+Agente LLM nao faz nada / sai na hora
+  -> testar: claude -p "diga oi"   (login ou internet)
+
+Erros "A variable in this command can't be checked" no painel/log
+  -> normal: o Claude Code bloqueia loops/variaveis no comando;
+     o agente refaz com comandos literais e segue
+
+Rede travada / estado estranho
+  -> Ctrl-C no T1, sudo mn -c, subir de novo (passo 1)
+
+Sem internet no dia
+  -> usar so o replay do painel + lab/test_mx.sh + python3 lab/analyze.py
