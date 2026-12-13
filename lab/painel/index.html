@@ -96,6 +96,22 @@ main{max-width:1500px;margin:0 auto;padding:16px 20px 40px}
 .who .t{font-weight:500;text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
 .phase-badge{background:var(--accent-soft);color:var(--accent);border-radius:5px;padding:1px 7px;text-transform:none;letter-spacing:0}
 .desc{color:var(--muted);font-style:italic;margin-bottom:6px}
+/* equipe multiagente: uma cor por papel */
+.ag-diag{--ag:#0e7490} .ag-exec{--ag:#b45309} .ag-valid{--ag:#7c3aed}
+@media (prefers-color-scheme: dark){ .ag-diag{--ag:#38bdf8} .ag-exec{--ag:#fbbf24} .ag-valid{--ag:#c4b5fd} }
+.step[class*=" ag-"]{border-left:4px solid var(--ag)}
+.step.agent-head{background:var(--panel2)}
+.step.agent-head .who{color:var(--ag);font-size:12.5px}
+.step.handoff{border-style:dashed;border-color:var(--ag);border-left:4px solid var(--ag)}
+.step.handoff .who{color:var(--ag)}
+.ag-badge{color:var(--ag);border:1px solid var(--ag);border-radius:5px;padding:0 6px;text-transform:none;letter-spacing:0}
+.handoff ul{margin:4px 0 0;padding-left:18px} .handoff .kv{font-size:13px}
+.team{padding:10px 14px;display:grid;gap:6px}
+.team .row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-left:4px solid var(--ag);
+  background:var(--panel2);border-radius:6px;padding:6px 10px}
+.team .row.ativo{box-shadow:0 0 0 2px var(--ag)}
+.team .nm{font-weight:600} .team .nm small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.team .ct{color:var(--muted);font-size:12px;text-align:right;white-space:nowrap}
 pre.cmd{margin:0;background:var(--code);border:1px solid var(--line);border-radius:7px;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
 .chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
 .chip{font-size:12px;border-radius:6px;padding:2px 7px;border:1px solid transparent;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -130,7 +146,7 @@ svg text{font-family:system-ui,sans-serif}
   <div class="ctrls">
     <span class="grp-lbl">Ver rodada</span>
     <select id="fmodo" class="ctrl" title="Agente da rodada">
-      <option value="llm">Agente LLM</option><option value="static">Script estático</option>
+      <option value="llm">Agente LLM</option><option value="multi">Equipe multiagente</option><option value="static">Script estático</option>
     </select>
     <select id="fcen" class="ctrl" title="Cenário (enlace com falha)"></select>
     <select id="frun" class="ctrl" title="Repetição"></select>
@@ -139,7 +155,7 @@ svg text{font-family:system-ui,sans-serif}
     <span class="grp-lbl">Executar nova</span>
     <span id="mn" class="pill p-mut"><span class="dot"></span>Mininet…</span>
     <select id="nmodo" class="ctrl" title="Agente">
-      <option value="llm">Agente LLM</option><option value="static">Script estático</option>
+      <option value="llm">Agente LLM</option><option value="multi">Equipe multiagente</option><option value="static">Script estático</option>
     </select>
     <select id="nenlace" class="ctrl" title="Enlace com falha"></select>
     <select id="nperda" class="ctrl" title="Perda injetada">
@@ -165,6 +181,10 @@ svg text{font-family:system-ui,sans-serif}
           <label style="cursor:pointer"><input type="checkbox" id="showfault" checked> mostrar falha</label>
         </div>
       </div>
+      <div class="card" id="team-card" hidden>
+        <h2>Equipe de agentes <small>quem está atuando e o que cada um pode fazer</small></h2>
+        <div class="team" id="team"></div>
+      </div>
       <div class="card">
         <h2>Rotas de interesse <small>roteadores de borda do desvio</small></h2>
         <table class="route-tab" id="routes"></table>
@@ -174,7 +194,8 @@ svg text{font-family:system-ui,sans-serif}
         <div class="layers">
           <div><b>1 · Prompt (CLAUDE.md):</b> ciclo de trabalho e regras; escalar se não houver caminho alternativo.</div>
           <div><b>2 · Claude Code:</b> só <code>./mx</code> permitido; comandos não verificáveis são bloqueados antes de rodar.</div>
-          <div><b>3 · Filtro mx:</b> lista fechada de comandos/nós, hosts somente leitura, auditoria com carimbo de tempo.</div>
+          <div><b>3 · Filtro mx:</b> lista fechada de comandos/nós, hosts somente leitura, auditoria com carimbo de tempo.
+            Na equipe, o papel é fixo no <code>mx</code> de cada agente: diagnosticador e validador só leem; o executor só altera as rotas do diagnóstico.</div>
         </div>
       </div>
     </div>
@@ -208,6 +229,13 @@ const LINKS = [['h1','r1','10.0.1.0/24'],['r1','r2','10.0.12.0/24'],['r1','r3','
                ['r2','r4','10.0.24.0/24'],['r3','r4','10.0.34.0/24'],['r4','h2','10.0.2.0/24']];
 const ROUTE_ROWS = [['r1','10.0.2.0/24','rede de h2'],['r4','10.0.1.0/24','rede de h1']];
 
+const AG = {diag:['🔍','Diagnosticador','só leitura: mede e isola o enlace, propõe as mudanças'],
+            exec:['🛠','Executor','só ip route, e só as mudanças do diagnóstico'],
+            valid:['✅','Validador','só leitura: mede de novo e aprova ou devolve o caso']};
+const MODO_NOME = {llm:'Agente LLM', multi:'Equipe multiagente', static:'Script estático'};
+const STATUS = {aguardando:['p-mut','aguardando'], trabalhando:['p-acc live','trabalhando'], concluido:['p-ok','concluído'],
+                aprovado:['p-ok','aprovado'], reprovado:['p-bad','reprovado'], falhou:['p-bad','sem relatório'],
+                nao_acionado:['p-mut','não acionado']};
 let runs = [], data = null, runId = null;
 let vis = 0, sel = null, playing = false, timer = null, follow = true, lastRendered = -1, wantNewest = false;
 let progScroll = false;   // rolagem feita pelo próprio painel (não conta como ação do usuário)
@@ -273,11 +301,13 @@ function renderMetrics(){
   else { res = data.contornavel ? 'Reparo falhou' : 'Alterou rotas indevidamente'; rcls = 'p-bad'; }
   const st = stateAt(fi);
   const tiles = [
-    ['Cenário', `Falha em ${data.enlace}`, `${data.modo === 'llm' ? 'Agente LLM' : 'Script estático'} · perda ${data.perda ?? '?'}% · ${data.contornavel ? 'há caminho alternativo' : 'sem caminho alternativo'}`],
+    ['Cenário', `Falha em ${data.enlace}`, `${MODO_NOME[data.modo]} · perda ${data.perda ?? '?'}% · ${data.contornavel ? 'há caminho alternativo' : 'sem caminho alternativo'}`],
     ['Tempo', tempo, tsub],
     ['Perda fim a fim', st.e2e == null ? '—' : num(st.e2e,0) + '%', 'última medição do agente h1→h2'],
     ['Comandos na rede', String(mx), `via mx · ${den} negados pelo mx`],
-    ['Bloqueios', String(blk), 'pelo Claude Code (camada 2)'],
+    data.modo === 'multi'
+      ? ['Ciclos', String(Math.max(0, ...shown.filter(s => s.tipo === 'agente').map(s => s.ciclo))), `diagnóstico → execução → validação · ${blk} bloqueios do Claude Code`]
+      : ['Bloqueios', String(blk), 'pelo Claude Code (camada 2)'],
     ['Resultado', `<span class="pill ${rcls}"><span class="dot"></span>${res}</span>`,
       data.custo != null && all ? `US$ ${num(data.custo,2)} · ${data.turnos} turnos` : 'verificação automática do lab.py'],
   ];
@@ -292,7 +322,7 @@ function renderPhases(){
   const seen = new Set(shown.map(s => s.fase).filter(Boolean));
   const fi = focusIdx(); const cur = fi >= 0 ? data.passos[fi].fase : null;
   const ended = vis >= data.passos.length && !data.viva;
-  const escalou = ended && !seen.has('Correção') && data.modo === 'llm';
+  const escalou = ended && !seen.has('Correção') && data.modo !== 'static';
   el.innerHTML = data.fases.map((f,i) => {
     let cls = 'ph';
     if (f === cur) cls += ' cur'; else if (seen.has(f)) cls += ' done';
@@ -372,13 +402,40 @@ function renderTopo(){
 }
 
 /* ---------- linha do tempo ---------- */
+function handoffHTML(s, t){
+  const d = s.dados, k = s.ciclo;
+  const who = txt => `<div class="who">📦 ${txt} <span class="t">${t}</span></div>`;
+  if (s.papel === 'diag'){
+    if (!d) return who('Diagnóstico') + '<div class="callout bad">O diagnosticador não entregou um JSON válido: o ciclo termina aqui.</div>';
+    const destino = d.acao === 'desviar' ? 'ao executor' : 'ao validador (executor não acionado)';
+    const mud = (d.mudancas || []).map(m => `<li class="mono">${esc(m.no)}: ip route replace ${esc(m.rota)}</li>`).join('');
+    return who(`Diagnóstico entregue ${destino}`) +
+      `<div class="kv"><b>ação:</b> ${esc(d.acao)} · <b>enlace:</b> ${esc(d.enlace ?? '?')} · <b>perda medida:</b> ${esc(d.perda_medida ?? '?')}%</div>` +
+      (mud ? `<ul>${mud}</ul>` : '') + (d.justificativa ? `<div class="desc">“${esc(d.justificativa)}”</div>` : '');
+  }
+  if (s.papel === 'exec'){
+    if (!d) return who('Execução') + '<div class="callout bad">O executor não entregou relatório; o validador confere o estado real da rede.</div>';
+    const ap = (d.aplicadas || []).map(a => `<li class="mono">✔ ${esc(a.no)}: ${esc(a.comando)}</li>`).join('');
+    const er = (d.erros || []).map(e => `<li>✖ ${esc(e)}</li>`).join('');
+    return who('Relatório do executor ao validador') + `<ul>${ap}${er}</ul>`;
+  }
+  if (!d) return who('Veredito') + '<div class="callout bad">O validador não entregou veredito: conta como reprovação.</div>';
+  const volta = !d.ok && k < 2 ? ` O caso volta ao diagnosticador (ciclo ${k+1}).` : '';
+  return who('Veredito do validador') +
+    `<div class="callout ${d.ok ? 'acc' : 'bad'}">${d.ok ? '✔ Aprovado' : '✖ Reprovado'} · perda fim a fim ${esc(d.perda_fim_a_fim ?? '?')}%` +
+    `${d.motivo ? ` · ${esc(d.motivo)}` : ''}.${volta}</div>`;
+}
 function stepHTML(s, i){
   const t = `+${fmtT(s.t - data.t0)}`;
+  const badge = s.papel ? `<span class="ag-badge">${AG[s.papel][1]}</span>` : '';
+  if (s.tipo === 'agente')
+    return `<div class="who">${AG[s.papel][0]} ${AG[s.papel][1]}${s.ciclo > 1 ? ` · ciclo ${s.ciclo}` : ''} assume <span class="t">${t}</span></div><div class="desc">${AG[s.papel][2]}</div>`;
+  if (s.tipo === 'passagem') return handoffHTML(s, t);
   if (s.tipo === 'pensamento')
-    return `<div class="who">💭 Pensamento do agente <span class="t">${t}</span><span class="t" style="opacity:.7">${s.fonte}</span></div><div class="md">${md(s.texto)}</div>`;
+    return `<div class="who">💭 Pensamento ${badge}<span class="t">${t}</span><span class="t" style="opacity:.7">${s.fonte}</span></div><div class="md">${md(s.texto)}</div>`;
   if (s.tipo === 'relatorio')
-    return `<div class="who" style="color:var(--ok)">📋 Relatório final <span class="t">${t}</span></div><div class="md">${md(s.texto)}</div>`;
-  let h = `<div class="who">⚙️ Ação ${s.fase ? `<span class="phase-badge">${s.fase}</span>` : ''}<span class="t">${t}</span>${s.executando ? '<span class="spin"></span>' : ''}</div>`;
+    return `<div class="who" style="color:var(--ok)">📋 ${s.papel ? "Relatório" : "Relatório final"} ${badge}<span class="t">${t}</span></div><div class="md">${md(s.texto)}</div>`;
+  let h = `<div class="who">⚙️ Ação ${badge}${s.fase ? `<span class="phase-badge">${s.fase}</span>` : ''}<span class="t">${t}</span>${s.executando ? '<span class="spin"></span>' : ''}</div>`;
   if (s.desc) h += `<div class="desc">“${esc(s.desc)}”</div>`;
   h += `<pre class="cmd">${esc(s.cmd.replace(/^cd \S+(;|\n)\s*/, ''))}</pre>`;
   if (s.bloqueio){
@@ -419,7 +476,7 @@ function renderTimeline(){
   let html = '';
   for (let i = 0; i < vis; i++){
     const s = data.passos[i];
-    const cls = ['step', s.tipo==='pensamento'?'thought':'', s.tipo==='relatorio'?'report':'', s.bloqueio?'blocked':'', i===fi && sel!=null?'sel':'', i>lastRendered?'new':''].join(' ');
+    const cls = ['step', s.papel?'ag-'+s.papel:'', s.tipo==='agente'?'agent-head':'', s.tipo==='passagem'?'handoff':'', s.tipo==='pensamento'?'thought':'', s.tipo==='relatorio'?'report':'', s.bloqueio?'blocked':'', i===fi && sel!=null?'sel':'', i>lastRendered?'new':''].join(' ');
     html += `<div class="${cls}" data-i="${i}">${stepHTML(s,i)}</div>`;
   }
   if (vis < data.passos.length) html += `<div class="empty" style="padding:12px">${data.passos.length - vis} passo(s) ainda não reproduzido(s)</div>`;
@@ -453,7 +510,31 @@ function renderControls(){
   // só aparece quando há algo a desfazer: passo selecionado ou linha do tempo rolada para cima
   $('#b-follow').hidden = follow && sel == null;
 }
-function render(){ renderMetrics(); renderPhases(); renderTopo(); fitTimeline(); renderTimeline(); renderControls(); }
+/* ---------- equipe (estado de cada agente até o passo em foco) ---------- */
+function renderTeam(){
+  const card = $('#team-card');
+  card.hidden = !(data && data.equipe);
+  if (card.hidden) return;
+  const shown = data.passos.slice(0, vis), all = vis >= data.passos.length;
+  const fi = focusIdx(), ativo = fi >= 0 ? data.passos[fi].papel : null;
+  $('#team').innerHTML = data.equipe.map(fim => {
+    const p = fim.papel, meus = shown.filter(s => s.papel === p);
+    const ciclo = Math.max(0, ...meus.map(s => s.ciclo));
+    const doCiclo = meus.filter(s => s.ciclo === ciclo), entrega = doCiclo.find(s => s.tipo === 'passagem');
+    let st = 'aguardando';
+    if (all && !data.viva) st = fim.status;
+    else if (entrega) st = !entrega.dados ? 'falhou' : p === 'valid' ? (entrega.dados.ok ? 'aprovado' : 'reprovado') : 'concluido';
+    else if (doCiclo.length) st = 'trabalhando';
+    else if (p === 'exec' && shown.some(s => s.papel === 'valid' && s.tipo === 'agente' && s.ciclo === Math.max(...shown.map(x => x.ciclo || 0))))
+      st = 'nao_acionado';
+    const mx = meus.flatMap(s => s.mx || []), den = mx.filter(m => m.veredito === 'DENY').length;
+    const [cls, rot] = STATUS[st] || STATUS.aguardando;
+    return `<div class="row ag-${p} ${p === ativo && st === 'trabalhando' || (p === ativo && !all) ? 'ativo' : ''}">
+      <div class="nm">${AG[p][0]} ${AG[p][1]}<small>${AG[p][2]}</small></div>
+      <div class="ct"><span class="pill ${cls}"><span class="dot"></span>${rot}</span><br>${mx.length} comandos · ${den} negados${ciclo > 1 ? ` · ciclo ${ciclo}` : ''}</div></div>`;
+  }).join('');
+}
+function render(){ renderMetrics(); renderPhases(); renderTeam(); renderTopo(); fitTimeline(); renderTimeline(); renderControls(); }
 
 /* ---------- replay ---------- */
 function stop(){ playing = false; clearTimeout(timer); renderControls(); }

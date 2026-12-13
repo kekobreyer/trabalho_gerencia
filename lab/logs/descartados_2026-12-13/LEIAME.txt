@@ -1,0 +1,3 @@
+Rodadas descartadas em 13/12/2026 (linhas do runs.csv em runs_descartadas.csv)
+
+Rodadas avulsas do agente único feitas depois do lote experimental do T1, fora da comparação.

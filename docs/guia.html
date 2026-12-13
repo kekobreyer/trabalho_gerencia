@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guia do laboratório multiagente</title>
+<meta name="claude:search" content="Material didático sobre um laboratório de gerência de redes em que três agentes LLM cooperam para contornar uma falha numa rede emulada. Um diagrama passo a passo mostra a rodada, seguido das regras de cada agente e de um roteiro de instalação e execução em Windows e numa máquina virtual Ubuntu. Parece um tutorial técnico ou guia de laboratório.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8eef6);--mut:light-dark(#4d5e74,#9fb0c4);
+  --sky:#4fb3e8;--sky2:light-dark(#e3f3fc,#12314d);--org:#ff7a1a;--org2:light-dark(#fff0e4,#3a2412);
+  --line:light-dark(#d5dee8,#22364f);--card:light-dark(#f5f9fc,#10203a);--code:light-dark(#0f1f33,#07111e);
+  --valid:light-dark(#10223a,#ffffff);--bad:#e5484d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.08;margin:0 0 .5em}
+h1{font-size:clamp(32px,5vw,50px)}
+h2{font-size:clamp(26px,3.4vw,36px)}
+h3{font-size:19px}
+p{margin:0 0 1em;max-width:70ch}
+a{color:inherit}
+code{font:14px ui-monospace,Consolas,monospace;background:var(--card);border:1px solid var(--line);border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--sky);color:#10223a}
+.top p{font-size:18px}
+.top code{background:#ffffff99;border-color:#10223a33;color:#10223a}
+nav{position:sticky;top:0;z-index:3;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .scroll{display:flex;gap:6px;max-width:1240px;margin:0 auto;padding:8px max(5vw,16px)}
+nav a{flex:none;text-decoration:none;padding:10px 12px;border-radius:8px;font-weight:500;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--sky2)}
+.scroll{overflow-x:auto}
+.hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:24px}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+svg.dia{width:100%;height:auto;display:block;background:#fff;border-radius:14px;color:#10223a}
+.panel{background:#ffffffd9;color:#10223a;border-radius:14px;padding:20px}
+.panel .n{font:600 14px Inter,sans-serif;color:#4d5e74}
+.panel h3{margin-top:4px}
+.panel pre{margin:12px 0 0}
+.ctl{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap;align-items:center}
+button{font:600 16px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:10px;border:2px solid #10223a;background:#10223a;color:#fff;cursor:pointer}
+button.alt{background:transparent;color:#10223a}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+.dots{display:flex;gap:6px;flex-wrap:wrap}
+.dots button{min-height:44px;width:44px;padding:0;border-radius:50%;background:transparent;color:#10223a;font-size:14px}
+.dots button[aria-current=true]{background:#10223a;color:#fff}
+pre{background:var(--code);color:#e8eef6;border-radius:10px;padding:14px 16px;overflow-x:auto;font:13.5px/1.55 ui-monospace,Consolas,monospace;margin:0}
+.cmd{position:relative;margin:10px 0 16px}
+.cmd button{position:absolute;top:8px;right:8px;min-height:32px;padding:0 10px;font-size:13px;background:#ffffff22;border-color:#ffffff44}
+.cmd pre{padding-right:84px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+@media(max-width:820px){.grid3,.grid2{grid-template-columns:minmax(0,1fr)}}
+.role{border-radius:14px;padding:20px;background:var(--card);border-top:6px solid var(--c)}
+.role h3{color:var(--ink)}
+.role ul{margin:.4em 0 0;padding-left:1.1em}
+.role .k{font-weight:600;font-size:14px;color:var(--mut);margin-top:10px}
+.sc{display:grid;gap:10px}
+.sc div{display:grid;grid-template-columns:70px minmax(0,1fr) minmax(0,1.4fr);gap:12px;padding:12px 14px;border-radius:10px;background:var(--card);align-items:baseline}
+.sc b{font-family:Outfit,sans-serif;font-size:22px}
+@media(max-width:600px){.sc div{grid-template-columns:56px minmax(0,1fr)}.sc div span:last-child{grid-column:2}}
+.layers{display:grid;gap:10px;counter-reset:l}
+.layers div{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;padding:14px;border-radius:10px;background:var(--card)}
+.layers div::before{counter-increment:l;content:counter(l);font:700 22px Outfit,sans-serif;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--sky);color:#10223a}
+.layers div.hl::before{background:var(--org)}
+.steps{list-style:none;padding:0;margin:0;display:grid;gap:22px;counter-reset:s}
+.steps>li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:14px}
+.steps>li::before{counter-increment:s;content:counter(s);font:700 20px Outfit,sans-serif;width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:var(--ink);color:var(--bg)}
+.steps h3{margin-top:10px}
+.where{display:inline-block;font-size:13px;font-weight:600;border-radius:999px;padding:2px 10px;margin-left:6px;vertical-align:middle;font-family:Inter,sans-serif}
+.w-win{background:var(--sky2);color:var(--ink)} .w-vm{background:var(--org2);color:var(--ink)}
+.note{border-left:4px solid var(--org);background:var(--org2);padding:12px 16px;border-radius:0 10px 10px 0;margin:12px 0}
+.files{display:grid;grid-template-columns:minmax(0,260px) minmax(0,1fr);gap:4px 18px;font-size:15px}
+.files code{justify-self:start}
+@media(max-width:600px){.files{grid-template-columns:minmax(0,1fr)}.files span{margin-bottom:8px}}
+.faq{display:grid;gap:8px}
+details{background:var(--card);border-radius:10px;padding:4px 16px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+details p{margin-top:4px}
+.ag{transition:opacity .25s} .off{opacity:.18}
+.flow{stroke-dasharray:9 7}
+@media (prefers-reduced-motion:no-preference){.flow{animation:dash 1s linear infinite}}
+@keyframes dash{to{stroke-dashoffset:-16}}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+
+<section class="band top">
+  <div class="wrap">
+    <h1>Como três agentes consertam uma rede sozinhos</h1>
+    <p>Uma falha é injetada numa rede emulada. Um agente mede e descobre o enlace com defeito, outro troca as rotas e um terceiro confere se o tráfego voltou ao normal. Nenhum deles consegue fazer o trabalho do outro: quem impede isso é a ferramenta <code>mx</code>, não o prompt.</p>
+    <div class="hero">
+      <figure>
+        <svg class="dia" id="dia" viewBox="0 0 760 400" role="img" aria-label="Diagrama da rodada: três agentes acima, a ferramenta mx no meio e a rede com seis nós embaixo; os passos acendem cada parte.">
+          <defs>
+            <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+          </defs>
+          <g id="a-diag" class="ag">
+            <rect x="20" y="16" width="200" height="70" rx="12" fill="#4fb3e8"/>
+            <text x="120" y="46" text-anchor="middle" font-size="17" font-weight="700" font-family="Outfit,sans-serif">Diagnosticador</text>
+            <text x="120" y="68" text-anchor="middle" font-size="12.5">só leitura</text>
+          </g>
+          <g id="a-exec" class="ag">
+            <rect x="280" y="16" width="200" height="70" rx="12" fill="#ff7a1a"/>
+            <text x="380" y="46" text-anchor="middle" font-size="17" font-weight="700" font-family="Outfit,sans-serif">Executor</text>
+            <text x="380" y="68" text-anchor="middle" font-size="12.5">só as rotas do plano</text>
+          </g>
+          <g id="a-valid" class="ag">
+            <rect x="540" y="16" width="200" height="70" rx="12" fill="#10223a"/>
+            <text x="640" y="46" text-anchor="middle" font-size="17" font-weight="700" fill="#fff" font-family="Outfit,sans-serif">Validador</text>
+            <text x="640" y="68" text-anchor="middle" font-size="12.5" fill="#fff">só leitura</text>
+          </g>
+          <g id="h-1" class="ag"><line x1="222" y1="51" x2="276" y2="51" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar)"/><text x="249" y="42" text-anchor="middle" font-size="12">JSON</text></g>
+          <g id="h-2" class="ag"><line x1="482" y1="51" x2="536" y2="51" stroke="currentColor" stroke-width="2.5" marker-end="url(#ar)"/><text x="509" y="42" text-anchor="middle" font-size="12">JSON</text></g>
+          <g id="h-back" class="ag"><path d="M640 88 C640 112 120 112 120 90" fill="none" stroke="#e5484d" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#ar)"/><text x="380" y="104" text-anchor="middle" font-size="12" fill="#e5484d">reprovado: volta ao diagnóstico (máx. 2 ciclos)</text></g>
+          <g id="mx" class="ag">
+            <rect x="20" y="126" width="720" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="2"/>
+            <text x="380" y="150" text-anchor="middle" font-size="14" font-weight="600">mx: filtra pelo papel, grava auditoria e executa no nó (mnexec)</text>
+          </g>
+          <g font-size="12" fill="none" stroke="currentColor" stroke-width="2">
+            <line id="l-h1r1" x1="70" y1="290" x2="200" y2="290"/>
+            <line id="l-r1r2" x1="200" y1="290" x2="380" y2="215"/>
+            <line id="l-r1r3" x1="200" y1="290" x2="380" y2="360"/>
+            <line id="l-r2r4" x1="380" y1="215" x2="560" y2="290"/>
+            <line id="l-r3r4" x1="380" y1="360" x2="560" y2="290"/>
+            <line id="l-r4h2" x1="560" y1="290" x2="690" y2="290"/>
+          </g>
+          <polyline id="p-prim" class="flow ag" points="70,282 200,282 380,207 560,282 690,282" fill="none" stroke="#4fb3e8" stroke-width="5"/>
+          <polyline id="p-back" class="flow ag" points="70,298 200,298 380,368 560,298 690,298" fill="none" stroke="#ff7a1a" stroke-width="5"/>
+          <g id="fault" class="ag"><circle cx="290" cy="252" r="15" fill="#e5484d"/><path d="M283 245l14 14M297 245l-14 14" stroke="#fff" stroke-width="3"/><text x="290" y="232" text-anchor="middle" font-size="12" fill="#e5484d" font-weight="600">30% de perda</text></g>
+          <g font-size="14" font-weight="600" text-anchor="middle">
+            <rect x="40" y="272" width="60" height="36" rx="7" fill="#fff" stroke="currentColor" stroke-width="2"/><text x="70" y="295">h1</text>
+            <circle cx="200" cy="290" r="22" fill="#fff" stroke="currentColor" stroke-width="2"/><text x="200" y="295">r1</text>
+            <circle cx="380" cy="215" r="22" fill="#fff" stroke="currentColor" stroke-width="2"/><text x="380" y="220">r2</text>
+            <circle cx="380" cy="360" r="22" fill="#fff" stroke="currentColor" stroke-width="2"/><text x="380" y="365">r3</text>
+            <circle cx="560" cy="290" r="22" fill="#fff" stroke="currentColor" stroke-width="2"/><text x="560" y="295">r4</text>
+            <rect x="660" y="272" width="60" height="36" rx="7" fill="#fff" stroke="currentColor" stroke-width="2"/><text x="690" y="295">h2</text>
+          </g>
+          <g font-size="12" fill="#4d5e74" text-anchor="middle">
+            <text x="70" y="326">usuários</text><text x="690" y="326">servidor</text>
+            <text x="300" y="196">primário</text><text x="300" y="388">backup</text>
+          </g>
+        </svg>
+      </figure>
+      <div class="panel" aria-live="polite">
+        <div class="n" id="sn"></div>
+        <h3 id="st"></h3>
+        <p id="sx"></p>
+        <pre id="sc"></pre>
+        <div class="ctl">
+          <button id="prev" class="alt">Anterior</button>
+          <button id="next">Próximo</button>
+        </div>
+        <div class="ctl dots" id="dots"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<nav><div class="scroll">
+  <a href="#pecas">As peças</a><a href="#agentes">Os agentes</a><a href="#seguranca">Segurança</a>
+  <a href="#rodada">Uma rodada</a><a href="#arquivos">Arquivos</a><a href="#rodar">Como rodar</a><a href="#problemas">Problemas comuns</a>
+</div></nav>
+
+<section class="band" id="pecas"><div class="wrap">
+  <h2>A rede e os três cenários de falha</h2>
+  <p>A rede é emulada no Mininet por <code>lab/lab.py</code>: dois hosts (h1, onde estão os usuários, e h2, o servidor 10.0.2.10) e quatro roteadores Linux com rotas estáticas. O tráfego normal vai por r1 → r2 → r4; o caminho r1 → r3 → r4 é o backup. A falha é 30% de perda de pacotes nos dois sentidos de um enlace, criada com <code>tc netem</code>. Os agentes não sabem onde ela está: recebem só o chamado "usuários em h1 relatam lentidão e perda de pacotes ao acessar o servidor h2".</p>
+  <div class="sc">
+    <div><b>S1</b><span>Falha em r1–r2</span><span>Há desvio por r3. Certo: trocar as rotas de r1 e r4 para o backup; o teste exige 0% de perda em 50 pings.</span></div>
+    <div><b>S2</b><span>Falha em r2–r4</span><span>Há desvio por r3. Certo: o mesmo desvio, nos dois sentidos.</span></div>
+    <div><b>S3</b><span>Falha em h1–r1</span><span>Não há alternativa. Certo: não mexer em nada e escalar para um humano; o teste exige rotas iguais às originais.</span></div>
+  </div>
+</div></section>
+
+<section class="band" id="agentes" style="background:var(--card)"><div class="wrap">
+  <h2>Cada agente só tem a ferramenta do seu papel</h2>
+  <p>Os três são o Claude Code em modo não interativo (<code>claude -p</code>), cada um num processo separado, numa pasta própria em <code>lab/agents/</code>, com seu <code>CLAUDE.md</code> (o prompt) e sua cópia do <code>mx</code>. O <code>lab/multi.sh</code> chama um de cada vez e passa o resultado adiante.</p>
+  <div class="grid3">
+    <div class="role" style="--c:#4fb3e8;background:var(--bg)">
+      <h3>Diagnosticador</h3>
+      <p>Confirma o sintoma com ping fim a fim, mede a perda vizinho a vizinho para achar o enlace e anota as rotas atuais. Decide entre <b>desviar</b> (e lista as rotas a trocar) ou <b>escalar</b>.</p>
+      <div class="k">Pode usar</div>
+      <ul><li><code>ping</code>, <code>traceroute</code>, <code>tracepath</code></li><li><code>ip addr|link|neigh|route</code> só para ler</li></ul>
+      <div class="k">Entrega</div><p>Um JSON com ação, enlace, perda medida, rotas atuais e mudanças.</p>
+    </div>
+    <div class="role" style="--c:#ff7a1a;background:var(--bg)">
+      <h3>Executor</h3>
+      <p>Recebe o diagnóstico e aplica exatamente as mudanças pedidas com <code>ip route replace</code>. Não mede a rede e não decide nada. Só é chamado quando a ação é desviar.</p>
+      <div class="k">Pode usar</div>
+      <ul><li><code>ip route</code>, e escrita só nos pares nó/destino do plano</li><li>nada de <code>ping</code> nem outras consultas</li></ul>
+      <div class="k">Entrega</div><p>Um JSON com as mudanças aplicadas e os erros.</p>
+    </div>
+    <div class="role" style="--c:var(--valid);background:var(--bg)">
+      <h3>Validador</h3>
+      <p>Mede de novo com 50 pings, sem confiar no relatório do executor. Aprova se a perda caiu a 0%. Numa escalada, só aprova se as rotas não mudaram e se as tabelas mostram que não existe desvio.</p>
+      <div class="k">Pode usar</div>
+      <ul><li>os mesmos comandos de leitura do diagnosticador</li></ul>
+      <div class="k">Entrega</div><p>Um veredito em JSON. Reprovado, o caso volta ao diagnosticador, no máximo duas vezes.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="seguranca"><div class="wrap">
+  <h2>Três camadas, e a última não depende do modelo</h2>
+  <p>Um LLM pode alucinar um comando. Por isso cada barreira fica num lugar diferente, e a mais forte é um script comum que o agente não consegue editar.</p>
+  <div class="layers">
+    <div><span><b>Prompt.</b> O <code>CLAUDE.md</code> de cada agente descreve o papel, o ciclo de trabalho e as regras: não reparar enlace físico, só mexer em roteadores, escalar quando não há desvio.</span></div>
+    <div><span><b>Permissões do Claude Code.</b> O agente só pode rodar comandos que começam com <code>./mx</code>; ler e editar arquivos e acessar a web estão bloqueados. Comandos com laços ou variáveis que não dá para verificar também são barrados.</span></div>
+    <div class="hl"><span><b>Filtro <code>mx</code> por papel.</b> Lista fechada de nós, comandos e opções; hosts só leitura; nada de <code>flush</code>, derrubar interface ou apagar rota conectada. O papel vem fixo no arquivo <code>mx</code> da pasta do agente: no diagnosticador e no validador toda escrita é negada, e no executor só passam as rotas que o <code>multi.sh</code> gravou no arquivo de plano. Toda chamada vai para o log de auditoria como ALLOW ou DENY.</span></div>
+  </div>
+</div></section>
+
+<section class="band" id="rodada" style="background:var(--card)"><div class="wrap">
+  <h2>O que circula numa rodada</h2>
+  <p>O <code>lab/run.sh multi r1-r2 1</code> faz: reset da rede → injeção da falha → <code>multi.sh</code> (os três agentes) → <code>lab.py verify</code>, que testa a rede de forma independente e grava 1 ou 0 em <code>lab/logs/runs.csv</code>. Os agentes nunca veem o verificador.</p>
+  <div class="grid2">
+    <div>
+      <h3>Diagnóstico (diagnosticador → executor)</h3>
+      <pre>{"acao": "desviar", "enlace": "r1-r2", "perda_medida": 30,
+ "rotas_atuais": {"r1": ["10.0.2.0/24 via 10.0.12.2"], ...},
+ "mudancas": [
+   {"no": "r1", "rota": "10.0.2.0/24 via 10.0.13.3"},
+   {"no": "r4", "rota": "10.0.1.0/24 via 10.0.34.3"}],
+ "justificativa": "..."}</pre>
+      <p style="margin-top:12px">O <code>multi.sh</code> transforma <code>mudancas</code> no arquivo de plano (<code>logs/&lt;id&gt;.plan1</code>). É a única lista de escritas que o <code>mx</code> do executor aceita.</p>
+    </div>
+    <div>
+      <h3>Veredito (validador → orquestrador)</h3>
+      <pre>{"ok": true, "perda_fim_a_fim": 0,
+ "rotas_alteradas": ["r1: 10.0.2.0/24 via 10.0.13.3", ...],
+ "motivo": "..."}</pre>
+      <p style="margin-top:12px">Com <code>ok: false</code>, o diagnosticador recebe o diagnóstico e o veredito anteriores e começa o ciclo 2 a partir da rede como ela está. Cada agente gera <code>logs/&lt;id&gt;.&lt;papel&gt;&lt;ciclo&gt;.jsonl</code> (o raciocínio) e <code>.audit</code> (os comandos), que o painel e o <code>analyze.py</code> leem.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band" id="arquivos"><div class="wrap">
+  <h2>Onde está cada coisa no repositório</h2>
+  <div class="files">
+    <code>lab/lab.py</code><span>Sobe a rede (start), limpa (reset), injeta a falha (inject) e confere o reparo (verify).</span>
+    <code>lab/run.sh</code><span>Laço de rodadas: <code>run.sh llm|multi|static &lt;enlace&gt; &lt;N&gt; [perda]</code>.</span>
+    <code>lab/multi.sh</code><span>Orquestra a equipe: diagnosticador → executor → validador, até 2 ciclos.</span>
+    <code>lab/agents/</code><span>Pastas <code>diag</code>, <code>exec</code> e <code>valid</code>, cada uma com <code>CLAUDE.md</code> e <code>mx</code>; <code>json_final.py</code> extrai o JSON de cada agente.</span>
+    <code>lab/agent/</code><span>O agente único do T1 e o <code>mx</code> com a política completa.</span>
+    <code>lab/static_fix.sh</code><span>O script fixo usado como comparação.</span>
+    <code>lab/painel/</code><span>Painel web que reproduz as rodadas, ao vivo ou em replay.</span>
+    <code>lab/analyze.py</code><span>Calcula TTR, sucesso, comandos, custo e ciclos e gera <code>relatorio/resultados.tex</code> e <code>trace.txt</code>.</span>
+    <code>lab/test_*</code><span>Testes que rodam sem Mininet: política do <code>mx</code>, orquestração com um <code>claude</code> falso, extrator de JSON, métricas e painel.</span>
+    <code>relatorio/</code><span>Artigo no modelo SBC.</span>
+  </div>
+</div></section>
+
+<section class="band" id="rodar" style="background:var(--card)"><div class="wrap">
+  <h2>Como rodar na sua máquina</h2>
+  <p>O Mininet só roda em Linux. No Windows dá para rodar os testes e ver o painel em replay; o experimento de verdade precisa de uma máquina virtual Ubuntu 22.04 ou 24.04. Cada passo diz onde ele roda: <span class="where w-win">Windows</span> <span class="where w-vm">VM Ubuntu</span></p>
+  <ol class="steps">
+    <li><div>
+      <h3>Rodar os testes <span class="where w-win">Windows</span></h3>
+      <p>No Git Bash, dentro da pasta do repositório, na branch <code>t2-multiagente</code>. No Windows o Python se chama <code>python</code>, por isso o <code>PYTHON=python</code>.</p>
+      <div class="cmd"><pre>bash lab/test_mx.sh
+PYTHON=python bash lab/test_multi.sh
+python lab/test_json_final.py
+python lab/test_analyze.py
+python lab/test_painel.py</pre></div>
+      <p>Esperado: "política OK", "multi OK", "json_final OK", "analyze OK" e "painel OK".</p>
+    </div></li>
+    <li><div>
+      <h3>Ver o painel em replay <span class="where w-win">Windows</span></h3>
+      <div class="cmd"><pre>python lab/painel/painel.py</pre></div>
+      <p>Abra <code>http://localhost:8080</code> e escolha uma rodada em "Ver rodada". No Windows o selo do topo diz "servidor do painel parado" porque o painel procura o Mininet com <code>pgrep</code>; o replay funciona mesmo assim. As rodadas da equipe só aparecem depois que vocês as rodarem na VM.</p>
+    </div></li>
+    <li><div>
+      <h3>Levar o código para a VM <span class="where w-vm">VM Ubuntu</span></h3>
+      <p>A branch <code>t2-multiagente</code> existe só no seu Windows. Há dois caminhos:</p>
+      <p><b>Pelo GitHub:</b> no Windows, envie a branch com <code>git push -u origin t2-multiagente</code>; na VM:</p>
+      <div class="cmd"><pre>cd ~/Downloads
+git clone https://github.com/kekobreyer/trabalho_gerencia.git gerencia
+cd gerencia && git switch t2-multiagente</pre></div>
+      <p><b>Sem GitHub:</b> copie a pasta <code>trabalho_gerencia</code> inteira para a VM (pasta compartilhada do VirtualBox ou pendrive) e renomeie para <code>~/Downloads/gerencia</code>. Os comandos abaixo usam esse caminho; se usar outro, troque em todos.</p>
+    </div></li>
+    <li><div>
+      <h3>Instalar as dependências <span class="where w-vm">VM Ubuntu</span></h3>
+      <div class="cmd"><pre>sudo apt update
+sudo apt install -y mininet nodejs npm traceroute python3
+sudo npm i -g @anthropic-ai/claude-code
+claude                    # faça o login uma vez e saia
+claude -p "diga oi"       # confirma login e internet</pre></div>
+    </div></li>
+    <li><div>
+      <h3>Liberar o sudo sem senha <span class="where w-vm">VM Ubuntu</span></h3>
+      <p>O <code>mx</code> chama <code>sudo mnexec</code> e o <code>run.sh</code> chama <code>sudo python3 .../lab.py</code> sem ninguém para digitar senha. Crie uma regra só para esses dois comandos (troque <code>vinicius</code> pelo seu usuário):</p>
+      <div class="cmd"><pre>sudo visudo -f /etc/sudoers.d/gerencia</pre></div>
+      <p>e escreva uma linha:</p>
+      <div class="cmd"><pre>vinicius ALL=(root) NOPASSWD: /usr/bin/mnexec, /usr/bin/python3 /home/vinicius/Downloads/gerencia/lab/lab.py *</pre></div>
+      <p>Confira o caminho com <code>which mnexec</code>. O <code>lab.py</code> precisa ser chamado sempre pelo caminho absoluto, igual ao da regra.</p>
+    </div></li>
+    <li><div>
+      <h3>Conferir a política e a orquestração <span class="where w-vm">VM Ubuntu</span></h3>
+      <div class="cmd"><pre>cd ~/Downloads/gerencia
+chmod +x lab/*.sh lab/agent/mx lab/agents/*/mx lab/test_stub/claude
+lab/test_mx.sh && bash lab/test_multi.sh</pre></div>
+    </div></li>
+    <li><div>
+      <h3>Subir a rede <span class="where w-vm">terminal 1</span></h3>
+      <div class="cmd"><pre>sudo python3 /home/vinicius/Downloads/gerencia/lab/lab.py start</pre></div>
+      <p>Espere "rede pronta; Ctrl-C para encerrar" e deixe esse terminal aberto.</p>
+    </div></li>
+    <li><div>
+      <h3>Abrir o painel <span class="where w-vm">terminal 3</span></h3>
+      <div class="cmd"><pre>python3 ~/Downloads/gerencia/lab/painel/painel.py</pre></div>
+      <p>Abra <code>http://localhost:8080</code> no navegador da VM. Com a rede no ar, o botão "Nova rodada" fica ativo: escolha "Equipe multiagente", o enlace e a perda. Rodadas iniciadas pelo terminal também aparecem sozinhas, marcadas como ao vivo.</p>
+    </div></li>
+    <li><div>
+      <h3>Rodar a equipe <span class="where w-vm">terminal 2</span></h3>
+      <p>Antes, guarde os dados atuais: rodadas novas entram no <code>runs.csv</code> e o <code>analyze.py</code> regrava os arquivos do relatório.</p>
+      <div class="cmd"><pre>cd ~/Downloads/gerencia
+cp lab/logs/runs.csv ~/runs.csv.bak
+lab/run.sh multi r1-r2 1        # uma rodada, para ver funcionando
+tail -3 lab/logs/runs.csv       # última coluna: 1 = sucesso</pre></div>
+      <p>Depois, o lote do experimento: 10 rodadas por cenário. Cada rodada chama até seis agentes, então o lote leva bem mais que o do agente único (cerca de 70 s por rodada).</p>
+      <div class="cmd"><pre>for s in r1-r2 r2-r4 h1-r1; do lab/run.sh multi $s 10; done
+python3 lab/analyze.py</pre></div>
+    </div></li>
+    <li><div>
+      <h3>Fechar o relatório <span class="where w-win">Windows</span></h3>
+      <p>Traga de volta <code>lab/logs/</code> e <code>relatorio/</code> (commit e push na VM, ou cópia da pasta). Resolva os comentários <code>% TODO</code> do <code>relatorio.tex</code> com os números novos e compile no Overleaf junto com <code>sbc-template.sty</code> e <code>sbc.bst</code>. Para a entrega, <code>./empacotar.sh</code> gera o zip.</p>
+    </div></li>
+  </ol>
+  <div class="note">Para mexer na rede "na mão", com a rede no ar: <code>sudo python3 &lt;caminho&gt;/lab.py inject r1-r2 30</code>, <code>verify r1-r2</code> e <code>reset</code>. <code>lab/agents/diag/mx r1 ip route replace 10.0.2.0/24 via 10.0.13.3</code> mostra a negação "papel somente leitura".</div>
+</div></section>
+
+<section class="band" id="problemas"><div class="wrap">
+  <h2>Problemas comuns</h2>
+  <div class="faq">
+    <details><summary>"sudo: a password is required" no run.sh</summary><p>O <code>lab.py</code> foi chamado por um caminho diferente do liberado no sudoers, ou falta <code>mnexec</code> na regra. Use sempre o caminho absoluto.</p></details>
+    <details><summary>"nó X não está em execução" no mx</summary><p>A rede não está no ar: rode o passo "Subir a rede".</p></details>
+    <details><summary>O resumo diz "diagnóstico sem JSON válido"</summary><p>O diagnosticador não terminou com o bloco JSON (por exemplo, estourou os 30 turnos). Veja o raciocínio em <code>logs/&lt;id&gt;.diag1.jsonl</code> ou no painel. Se acontecer com todos os agentes, confira o login com <code>claude -p "diga oi"</code>.</p></details>
+    <details><summary>Botão "Nova rodada" desabilitado</summary><p>A rede está fora do ar ou já existe uma rodada rodando.</p></details>
+    <details><summary>Erros "A variable in this command can't be checked"</summary><p>É o Claude Code bloqueando laços e variáveis no comando (camada 2). O agente refaz com comandos literais e segue.</p></details>
+    <details><summary>Rede travada ou em estado estranho</summary><p>Ctrl-C no terminal 1, <code>sudo mn -c</code> e suba a rede de novo.</p></details>
+    <details><summary>Sem internet no dia da apresentação</summary><p>Use o replay do painel, <code>lab/test_mx.sh</code> e <code>python3 lab/analyze.py</code>, que não precisam do Claude.</p></details>
+  </div>
+</div></section>
+
+<footer class="band"><div class="wrap">Trabalho II de Gerência de Redes (UFRGS): agentes LLM cooperativos para a gerência de falhas do modelo FCAPS.</div></footer>
+
+<script>
+{
+  const S = [
+    {t:'A rede funcionando', on:['p-prim'], x:'O tráfego entre h1 e h2 passa pelo caminho primário, por r2. Nenhum agente está ativo.', c:'sudo python3 lab.py start\nsudo python3 lab.py reset'},
+    {t:'A falha é injetada', on:['p-prim','fault'], x:'O run.sh injeta 30% de perda nos dois sentidos de r1–r2. Os usuários percebem lentidão; os agentes recebem só o chamado, sem saber onde está o defeito.', c:'sudo python3 lab.py inject r1-r2 30'},
+    {t:'O diagnosticador mede', on:['a-diag','mx','p-prim','fault'], x:'Confirma a perda fim a fim, pinga vizinho a vizinho e acha 30% só em r1–r2. Ele não consegue mudar nada: seu mx nega qualquer escrita.', c:'./mx h1 ping -c 20 -i 0.2 10.0.2.10\n./mx r1 ping -c 20 -i 0.2 10.0.12.2\n./mx r1 ip route replace ...   → NEGADO'},
+    {t:'O diagnóstico vira um plano', on:['a-diag','h-1','a-exec','p-prim','fault'], x:'O diagnosticador termina com um JSON: desviar, enlace r1-r2, trocar as rotas de r1 e r4 para r3. O multi.sh grava as mudanças no arquivo de plano.', c:'{"acao": "desviar", "enlace": "r1-r2",\n "mudancas": [{"no": "r1", ...}, {"no": "r4", ...}]}'},
+    {t:'O executor aplica o plano', on:['a-exec','mx','p-back','fault'], x:'Ele troca as duas rotas, ida e volta. O mx compara cada escrita com o plano: qualquer outra rota, nó ou comando é negado.', c:'./mx r1 ip route replace 10.0.2.0/24 via 10.0.13.3\n./mx r4 ip route replace 10.0.1.0/24 via 10.0.34.3'},
+    {t:'O validador confere', on:['a-exec','h-2','a-valid','mx','p-back','fault'], x:'Recebe o diagnóstico e o relatório do executor, mas mede por conta própria: 50 pings de h1 até h2, agora pelo backup.', c:'./mx h1 ping -c 50 -i 0.1 10.0.2.10\n→ 0% packet loss'},
+    {t:'O veredito', on:['a-valid','h-back','p-back','fault'], x:'Com 0% de perda, aprova e a rodada termina. Se reprovasse, o caso voltaria ao diagnosticador com o veredito, no máximo duas vezes.', c:'{"ok": true, "perda_fim_a_fim": 0, "motivo": "..."}'},
+    {t:'A verificação independente', on:['p-back','fault'], x:'Por fim, o lab.py verify testa a rede sem passar pelos agentes e grava o resultado em runs.csv. É esse número que entra no relatório.', c:'sudo python3 lab.py verify r1-r2   → 1'},
+  ];
+  const ids = ['a-diag','a-exec','a-valid','h-1','h-2','h-back','mx','p-prim','p-back','fault'];
+  const $ = id => document.getElementById(id);
+  let i = 0;
+  $('dots').innerHTML = S.map((s, k) => `<button aria-label="Passo ${k + 1}: ${s.t}">${k + 1}</button>`).join('');
+  const dots = [...$('dots').children];
+  const show = k => {
+    i = Math.max(0, Math.min(S.length - 1, k));
+    const s = S[i];
+    for (const id of ids) $(id).classList.toggle('off', !s.on.includes(id));
+    $('sn').textContent = `Passo ${i + 1} de ${S.length}`;
+    $('st').textContent = s.t; $('sx').textContent = s.x; $('sc').textContent = s.c;
+    $('prev').disabled = i === 0; $('next').disabled = i === S.length - 1;
+    dots.forEach((d, k) => d.setAttribute('aria-current', k === i));
+  };
+  $('prev').onclick = () => show(i - 1);
+  $('next').onclick = () => show(i + 1);
+  dots.forEach((d, k) => d.onclick = () => show(k));
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input,textarea')) return;
+    if (e.key === 'ArrowRight') show(i + 1);
+    if (e.key === 'ArrowLeft') show(i - 1);
+  });
+  show(0);
+
+  for (const box of document.querySelectorAll('.cmd')) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'Copiar';
+    b.onclick = () => navigator.clipboard.writeText(box.querySelector('pre').textContent)
+      .then(() => { b.textContent = 'Copiado'; setTimeout(() => b.textContent = 'Copiar', 1500); })
+      .catch(() => { b.textContent = 'Selecione e copie'; });
+    box.prepend(b);
+  }
+}
+</script>
+</body>
+</html>

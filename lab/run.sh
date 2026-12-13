@@ -1,7 +1,8 @@
 #!/bin/bash
 # Executa N rodadas de um cenário: reset -> injeção da falha -> agente -> verificação.
-#   ./run.sh llm|static <enlace> <N> [perda%]      ex.: ./run.sh llm r1-r2 10
-# Resultados em logs/runs.csv (+ logs/<id>.jsonl|.txt e logs/<id>.audit)
+#   ./run.sh llm|multi|static <enlace> <N> [perda%]      ex.: ./run.sh multi r1-r2 10
+#   llm: agente único (agent/); multi: três agentes cooperando (multi.sh, agents/); static: static_fix.sh
+# Resultados em logs/runs.csv (+ logs/<id>.jsonl|.txt e logs/<id>.audit; no multi, um par por agente)
 set -eu
 cd "$(dirname "$0")"
 LAB="$PWD/lab.py"  # caminho absoluto: casa com a regra sudoers NOPASSWD (modo headless)
@@ -21,6 +22,8 @@ for i in $(seq "$n"); do
       --allowedTools 'Bash(./mx:*)' \
       --disallowedTools Read Glob Grep Edit Write NotebookEdit WebFetch WebSearch) \
       > "logs/$id.jsonl" || true
+  elif [ "$mode" = multi ]; then
+    ./multi.sh "$id" "$PROMPT" > "logs/$id.txt" 2>&1
   else
     ./static_fix.sh > "logs/$id.txt" 2>&1 || true
   fi

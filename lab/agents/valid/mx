@@ -1,0 +1,3 @@
+#!/bin/bash
+# mx com papel fixo (ro) para o agente desta pasta
+MX_ROLE=ro exec "$(dirname "$0")/../../agent/mx" "$@"

@@ -1,0 +1,1 @@
+ciclo 1: acao=escalar ok=true

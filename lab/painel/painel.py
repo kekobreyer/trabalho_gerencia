@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Painel gráfico para acompanhar as decisões do agente (ao vivo ou em replay).
+"""Painel gráfico para acompanhar as decisões do agente único, da equipe multiagente e do script
+(ao vivo ou em replay).
 
   python3 lab/painel/painel.py [--porta 8080] [--logs lab/logs]
   -> abrir http://localhost:8080
@@ -7,6 +8,7 @@
 Lê somente os arquivos que o run.sh já produz:
   logs/<id>.jsonl  saída stream-json do Claude Code (pensamento, ações, observações)
   logs/<id>.audit  log de auditoria do mx (cada comando, ALLOW/DENY, com carimbo de tempo)
+  logs/<id>.<papel><ciclo>.jsonl|.audit  o mesmo, por agente da equipe (papel diag, exec ou valid)
   logs/<id>.txt    saída do baseline estático
   logs/runs.csv    resultado da verificação automática de cada rodada
 O botão "Nova rodada" apenas chama ./run.sh <modo> <enlace> 1 <perda> (exige o lab.py start aberto).
@@ -28,10 +30,12 @@ AQUI = Path(__file__).resolve().parent
 LAB = AQUI.parent
 sys.path.insert(0, str(LAB))
 from lab import LINKS, REROUTABLE, ROUTES  # noqa: E402  (mesma topologia do experimento)
+sys.path.insert(0, str(LAB / 'agents'))
+from json_final import BLOCO as BLOCO_JSON, ultimo_json  # noqa: E402  (mesmo extrator do multi.sh)
 
 ULTIMA = {}  # última rodada lançada pelo painel (para mostrar a perda antes do runs.csv)
 PHASES = ['Descoberta', 'Sintoma', 'Isolamento', 'Correção', 'Verificação', 'Relatório']
-MODOS = {'llm', 'static'}
+MODOS = {'llm', 'multi', 'static'}
 ENLACES = ['r1-r2', 'r2-r4', 'h1-r1']  # cenários S1-S3 do experimento
 
 # ---------------------------------------------------------------- topologia
@@ -174,7 +178,7 @@ def iso(ts):
 
 
 def meta_id(rid):
-    m = re.match(r'^(llm|static)_(\w+-\w+)_(\d+)_(\d+)$', rid)
+    m = re.match(r'^(llm|multi|static)_(\w+-\w+)_(\d+)_(\d+)$', rid)
     return (m.group(1), m.group(2), int(m.group(3)), int(m.group(4))) if m else None
 
 
@@ -203,6 +207,23 @@ class Estado:
             'e2e': self.e2e,
             'rotas': {n: dict(self.tab.get(n, {})) for n in ('r1', 'r4')},
         }
+
+
+PAPEIS = ['diag', 'exec', 'valid']
+
+
+def arquivos_agentes(logs, rid):
+    """[(papel, ciclo, stem)] de uma rodada multiagente, em ordem de ciclo e de papel."""
+    achados = []
+    for p in logs.glob(f'{rid}.*.jsonl'):
+        m = re.fullmatch(re.escape(rid) + r'\.(diag|exec|valid)(\d+)', p.stem)
+        if m:
+            achados.append((m.group(1), int(m.group(2)), p.stem))
+    return sorted(achados, key=lambda a: (a[1], PAPEIS.index(a[0])))
+
+
+def arquivos_rodada(logs, rid):
+    return [p for p in logs.glob(f'{rid}*') if p.name.split('.')[0] == rid and p.suffix in ('.jsonl', '.audit', '.txt')]
 
 
 def montar_rodada(logs, rid, csvs):
@@ -246,10 +267,9 @@ def montar_rodada(logs, rid, csvs):
             'nos': sorted({n for n, _ in ch}), 'estado': estado.retrato(),
         })
 
-    if modo == 'llm':
-        pend = {}            # tool_use_id -> dados da ação
-        t_ult = t0
-        p = logs / f'{rid}.jsonl'
+    def ler_agente(p, audit, t_ult):
+        """Converte o stream-json de um agente em passos; devolve (t da última ação, evento result ou None)."""
+        pend, fim = {}, None   # tool_use_id -> dados da ação
         linhas = p.read_text(errors='replace').splitlines() if p.exists() else []
         for raw in linhas:
             try:
@@ -290,22 +310,69 @@ def montar_rodada(logs, rid, csvs):
                          a['bloqueio'], mx)
                     t_ult = ts
             elif tp == 'result':
-                info['custo'] = d.get('total_cost_usd')
-                info['turnos'] = d.get('num_turns')
-                info['fim_agente'] = True
+                fim = d
         for a in pend.values():   # ação ainda executando (ao vivo)
             mx = [m for m in audit if m['t'] > t_ult]
             acao(mx[0]['t'] if mx else t_ult, a['cmd'], a['desc'], None, False, a['bloqueio'], mx)
             passos[-1]['executando'] = True
-        # texto final depois da última ação = relatório do agente
-        if info.get('fim_agente'):
-            for s in reversed(passos):
-                if s['tipo'] == 'acao':
-                    break
-                if s['tipo'] == 'pensamento':
-                    s['tipo'] = 'relatorio'
+        return t_ult, fim
+
+    def marcar_relatorio(inicio=0, fase_final=True):
+        """Texto final depois da última ação = relatório do agente (sem o bloco JSON, mostrado na passagem)."""
+        for s in reversed(passos[inicio:]):
+            if s['tipo'] == 'acao':
+                break
+            if s['tipo'] == 'pensamento':
+                s['tipo'] = 'relatorio'
+                s['texto'] = BLOCO_JSON.sub('', s['texto']).strip() or 'Resultado entregue em JSON (abaixo).'
+                if fase_final:
                     s['fase'] = 'Relatório'
-                    break
+                break
+
+    equipe = None
+    if modo == 'llm':
+        _, fim = ler_agente(logs / f'{rid}.jsonl', audit, t0)
+        if fim:
+            info.update(custo=fim.get('total_cost_usd'), turnos=fim.get('num_turns'), fim_agente=True)
+            marcar_relatorio()
+    elif modo == 'multi':
+        ag = arquivos_agentes(logs, rid)
+        equipe = {p: {'papel': p, 'ciclo': None, 'status': 'aguardando', 'chamadas': 0, 'negadas': 0}
+                  for p in PAPEIS}
+        t_ult, custo, turnos, fim, audit = t0, 0.0, 0, None, []
+        for i, (papel, k, stem) in enumerate(ag):
+            aud = ler_audit(logs / f'{stem}.audit')
+            audit += aud
+            inicio = len(passos)
+            passos.append({'tipo': 'agente', 't': t_ult, 'papel': papel, 'ciclo': k})
+            t_ult, fim = ler_agente(logs / f'{stem}.jsonl', aud, t_ult)
+            dados = ultimo_json(fim.get('result')) if fim else None
+            e = equipe[papel]
+            e['ciclo'] = k
+            e['chamadas'] += len(aud)
+            e['negadas'] += sum(m['veredito'] == 'DENY' for m in aud)
+            if fim:
+                marcar_relatorio(inicio, fase_final=papel == 'valid')
+                custo += fim.get('total_cost_usd') or 0
+                turnos += fim.get('num_turns') or 0
+                e['status'] = ('aprovado' if dados.get('ok') is True else 'reprovado') \
+                    if papel == 'valid' and isinstance(dados, dict) else 'concluido'
+                passos.append({'tipo': 'passagem', 't': t_ult, 'dados': dados})
+            elif linha or i < len(ag) - 1:
+                e['status'] = 'falhou'
+                passos.append({'tipo': 'passagem', 't': t_ult, 'dados': None})
+            else:
+                e['status'] = 'trabalhando'
+            for s in passos[inicio:]:
+                s.update(papel=papel, ciclo=k)
+            if papel == 'valid':   # executor sem arquivo neste ciclo: não foi acionado (escalada)
+                if not any(p == 'exec' and c == k for p, c, _ in ag):
+                    equipe['exec'].update(ciclo=k, status='nao_acionado')
+        if ag and fim and ag[-1][0] == 'valid':
+            info['fim_agente'] = True
+        info.update(custo=custo if ag else None, turnos=turnos if ag else None,
+                    ciclos=max((k for _, k, _ in ag), default=0))
+        equipe = list(equipe.values())
     else:
         txt = logs / f'{rid}.txt'
         saida = txt.read_text(errors='replace') if txt.exists() else ''
@@ -320,8 +387,7 @@ def montar_rodada(logs, rid, csvs):
 
     t_fim = float(linha['t_fim']) if linha else None
     viva = not linha and (time.time() - max(
-        [(logs / f'{rid}{ext}').stat().st_mtime for ext in ('.jsonl', '.audit', '.txt')
-         if (logs / f'{rid}{ext}').exists()] or [0])) < 180
+        [p.stat().st_mtime for p in arquivos_rodada(logs, rid)] or [0])) < 180
     return {
         'id': rid, 'modo': modo, 'enlace': enlace, 'repeticao': rep,
         'perda': linha['perda'] if linha else (ULTIMA.get('perda') if ULTIMA.get('modo') == modo and
@@ -333,22 +399,22 @@ def montar_rodada(logs, rid, csvs):
         'chamadas_mx': len(audit),
         'negadas_mx': sum(m['veredito'] == 'DENY' for m in audit),
         'bloqueios_cc': sum(1 for s in passos if s['tipo'] == 'acao' and s.get('bloqueio')),
-        'passos': passos, 'fases': PHASES,
+        'passos': passos, 'fases': PHASES, 'equipe': equipe,
         'base': Estado().retrato(),
     }
 
 
 def listar(logs):
     csvs = ler_csv(logs)
-    ids = {p.stem for p in logs.glob('*.jsonl')} | {p.stem for p in logs.glob('*.txt')} | set(csvs)
+    # stems de agentes (<id>.diag1, ...) contam como a rodada <id>
+    ids = {p.name.split('.')[0] for p in logs.glob('*.jsonl')} | {p.stem for p in logs.glob('*.txt')} | set(csvs)
     out = []
     for rid in ids:
         meta = meta_id(rid)
         if not meta:
             continue
         linha = csvs.get(rid)
-        arquivos = [logs / f'{rid}{e}' for e in ('.jsonl', '.audit', '.txt')]
-        mt = max([a.stat().st_mtime for a in arquivos if a.exists()] or [0])
+        mt = max([a.stat().st_mtime for a in arquivos_rodada(logs, rid)] or [0])
         out.append({'id': rid, 'modo': meta[0], 'enlace': meta[1], 'repeticao': meta[2], 't': meta[3],
                     'sucesso': (linha['sucesso'] == '1') if linha else None,
                     'viva': not linha and time.time() - mt < 180})

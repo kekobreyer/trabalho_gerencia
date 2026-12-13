@@ -1,0 +1,34 @@
+#!/bin/bash
+# claude falso para test_multi.sh: responde conforme a pasta do agente e $STUB_CENARIO
+# (ok1, ok2, escalar, exec_mudo), anota papel e prompt em $STUB_LOG e roda um ./mx do papel.
+exec "${PYTHON:-python3}" - "$@" <<'EOF'
+import json, os, pathlib, subprocess, sys
+
+papel = pathlib.Path.cwd().name
+cen, log = os.environ['STUB_CENARIO'], os.environ['STUB_LOG']
+prompt = sys.argv[sys.argv.index('-p') + 1]
+cont = pathlib.Path(f'{log}.{papel}')
+k = int(cont.read_text()) + 1 if cont.exists() else 1
+cont.write_text(str(k))
+with open(log, 'a', encoding='utf-8') as f:
+    f.write(f'=== {papel}{k}\n{prompt}\n')
+
+mx = ['r1', 'ip', 'route', 'replace', '10.0.2.0/24', 'via', '10.0.13.3'] if papel == 'exec' else ['r1', 'ip', 'route']
+subprocess.run(['bash', './mx', *mx], capture_output=True)
+
+bloco = lambda d: 'relatório\n```json\n' + json.dumps(d) + '\n```'
+if papel == 'diag':
+    texto = bloco({'acao': 'escalar', 'enlace': 'h1-r1', 'rotas_atuais': {'r1': ['10.0.2.0/24 via 10.0.12.2']},
+                   'mudancas': []} if cen == 'escalar' else
+                  {'acao': 'desviar', 'enlace': 'r1-r2', 'rotas_atuais': {'r1': ['10.0.2.0/24 via 10.0.12.2']},
+                   'mudancas': [{'no': 'r1', 'rota': '10.0.2.0/24 via 10.0.13.3'},
+                                {'no': 'r4', 'rota': '10.0.1.0/24 via 10.0.34.3'}]})
+elif papel == 'exec':
+    texto = 'apliquei tudo' if cen == 'exec_mudo' else bloco(
+        {'aplicadas': [{'no': 'r1', 'comando': 'ip route replace 10.0.2.0/24 via 10.0.13.3'}], 'erros': []})
+else:
+    ok = not (cen == 'ok2' and k == 1)
+    texto = bloco({'ok': ok, 'perda_fim_a_fim': 0 if ok else 12, 'motivo': 'VEREDITO-CICLO-%d' % k})
+print(json.dumps({'type': 'system', 'subtype': 'init'}))
+print(json.dumps({'type': 'result', 'result': texto, 'total_cost_usd': 0.1, 'num_turns': 3, 'duration_ms': 1000}))
+EOF

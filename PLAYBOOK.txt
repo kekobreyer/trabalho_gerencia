@@ -46,8 +46,10 @@ sudo mn -c
 
 cd /home/vinicius/Downloads/gerencia
 lab/test_mx.sh
+PYTHON=python3 bash lab/test_multi.sh
+python3 lab/test_json_final.py && python3 lab/test_analyze.py && python3 lab/test_painel.py
 
--> esperado: "politica OK (16 chamadas auditadas)"
+-> esperado: "politica OK (35 chamadas auditadas)", "multi OK", "json_final OK", "analyze OK", "painel OK"
 
 
 ---------------------------------------------------------
@@ -64,7 +66,7 @@ python3 /home/vinicius/Downloads/gerencia/lab/painel/painel.py --porta 8081
 
 No painel:
 - "Ver rodada": replay de rodadas antigas (funciona sem Mininet/internet)
-- "Executar nova": agente + enlace + perda (10/30/60%) -> botao "Nova rodada"
+- "Executar nova": agente unico, equipe multiagente ou script + enlace + perda (10/30/60%) -> "Nova rodada"
   (o botao so habilita com a rede do passo 1 no ar)
 
 
@@ -72,7 +74,8 @@ No painel:
 4. RODAR A SIMULACAO PELO TERMINAL  (T2, com a rede no ar)
 ---------------------------------------------------------
 
-Formato:  lab/run.sh <llm|static> <enlace> <N rodadas> [perda%]
+Formato:  lab/run.sh <llm|multi|static> <enlace> <N rodadas> [perda%]
+          llm = agente unico | multi = diagnosticador + executor + validador | static = script
 Enlaces:  r1-r2 (S1)   r2-r4 (S2)   h1-r1 (S3, sem desvio)
 Perda padrao: 30
 
@@ -82,14 +85,19 @@ lab/run.sh static r1-r2 1
 # Uma rodada do agente LLM (~70 s)
 lab/run.sh llm r1-r2 1
 
+# Uma rodada dos tres agentes cooperando (~3x o agente unico)
+lab/run.sh multi r1-r2 1
+ls lab/logs/multi_r1-r2_1_*      # um .jsonl e um .audit por agente e ciclo; resumo no .txt
+
 # Cenario sem desvio: o agente deve NAO mexer e escalar
 lab/run.sh llm h1-r1 1
 
 # Mudando a perda injetada
 lab/run.sh llm r2-r4 1 60
 
-# Lote completo do experimento (demora! ~40 min)
-for s in r1-r2 r2-r4 h1-r1; do lab/run.sh llm $s 10; lab/run.sh static $s 10; done
+# Lote do T2 (demora! ~2 h): so a equipe multiagente; agente unico e script ja estao no runs.csv
+for s in r1-r2 r2-r4 h1-r1; do lab/run.sh multi $s 10; done
+python3 lab/analyze.py            # atualiza relatorio/resultados.tex e trace.txt
 
 Resultado de cada rodada: ultima coluna do lab/logs/runs.csv (1 = sucesso, 0 = falha)
 tail -5 lab/logs/runs.csv

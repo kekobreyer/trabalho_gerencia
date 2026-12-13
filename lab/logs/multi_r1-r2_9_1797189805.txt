@@ -1,0 +1,1 @@
+ciclo 1: acao=desviar ok=true

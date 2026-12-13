@@ -1,14 +1,19 @@
-# Agente LLM para gerência de falhas (FCAPS-F) — laboratório + relatório SBC
+# Agentes LLM cooperativos para gerência de falhas (FCAPS-F) — laboratório + relatório SBC
 
 ```
 lab/lab.py          topologia Mininet + reset / injeção de falha (tc netem) / verificação
-lab/agent/CLAUDE.md política e instruções do agente (lidas pelo Claude Code)
-lab/agent/mx        única ferramenta do agente: filtro de política + auditoria + mnexec
+lab/agent/CLAUDE.md política e instruções do agente único (lidas pelo Claude Code)
+lab/agent/mx        única ferramenta dos agentes: filtro de política + auditoria + mnexec
+lab/agents/         equipe multiagente: diag/ (diagnosticador), exec/ (executor), valid/ (validador),
+                    cada um com seu CLAUDE.md e um mx com o papel fixo; json_final.py lê o JSON final
+lab/multi.sh        orquestra uma rodada da equipe (até 2 ciclos diagnóstico -> execução -> validação)
 lab/static_fix.sh   baseline de automação estática
 lab/run.sh          laço de experimentos -> lab/logs/runs.csv
 lab/analyze.py      métricas -> relatorio/resultados.tex e relatorio/trace.txt
-lab/test_mx.sh      checagem da política do mx (roda sem Mininet)
-lab/painel/         painel gráfico: acompanha as decisões do agente ao vivo ou em replay
+lab/test_mx.sh      checagem da política do mx e dos papéis (roda sem Mininet)
+lab/test_multi.sh   checagem da orquestração com um claude falso (test_stub/; roda sem Mininet)
+lab/test_*.py       checagem do extrator de JSON, do analyze.py e do painel
+lab/painel/         painel gráfico: acompanha as decisões do agente único, da equipe e do script, ao vivo ou em replay
 relatorio/          relatorio.tex + refs.bib (modelo SBC)
 ```
 
@@ -17,14 +22,14 @@ relatorio/          relatorio.tex + refs.bib (modelo SBC)
 ```bash
 sudo apt install -y mininet nodejs npm traceroute && sudo npm i -g @anthropic-ai/claude-code
 claude   # login uma vez; o usuário precisa de sudo sem senha (mx usa sudo mnexec)
-chmod +x lab/*.sh lab/agent/mx && lab/test_mx.sh
+chmod +x lab/*.sh lab/agent/mx lab/agents/*/mx && lab/test_mx.sh && bash lab/test_multi.sh
 sudo python3 lab/lab.py start          # terminal 1, deixar aberto
 ```
 
 Terminal 2:
 
 ```bash
-for s in r1-r2 r2-r4 h1-r1; do lab/run.sh llm $s 10; lab/run.sh static $s 10; done
+for s in r1-r2 r2-r4 h1-r1; do lab/run.sh multi $s 10; done   # llm e static: mesmos modos do T1
 python3 lab/analyze.py
 ```
 
@@ -42,6 +47,9 @@ python3 lab/painel/painel.py          # abrir http://localhost:8080 no navegador
   ALLOW/DENY do `mx`), a fase do ciclo (descoberta → sintoma → isolamento → correção → verificação → relatório),
   as perdas medidas em cada enlace, o caminho de ida e volta do tráfego e as rotas alteradas.
 - Clique em um passo para ver a topologia como estava naquele momento.
+- Nas rodadas da equipe multiagente, cada passo leva a cor e a etiqueta do agente que o executou, os cartões de
+  passagem mostram o diagnóstico, o relatório do executor e o veredito do validador, e o quadro *Equipe de agentes*
+  mostra quem está atuando, o estado de cada um e seus comandos e negações.
 - A fase de cada passo é classificada pelo painel a partir do comando, não pelo agente.
 - O painel só lê os logs. A única ação que ele executa é o `run.sh`, e só escuta em `127.0.0.1`.
 
@@ -54,7 +62,11 @@ Para compilar (Overleaf ou local, com pdfLaTeX), junte `sbc-template.sty` e `sbc
 
 ## Dados
 
-- `lab/logs/runs.csv`: as 59 rodadas usadas no relatório (30 do script estático, 29 do agente).
+- `lab/logs/runs.csv`: as rodadas usadas no relatório: 30 do script estático, 29 do agente único e as da
+  equipe (`modo=multi`). Uma rodada da equipe gera `logs/<id>.<papel><ciclo>.jsonl|.audit`
+  (papel `diag`, `exec` ou `valid`), `logs/<id>.plan<ciclo>` (mudanças liberadas ao executor) e
+  `logs/<id>.txt` (resumo dos ciclos).
+- `lab/logs/descartados_2026-12-13/`: rodadas avulsas do agente único feitas depois do lote experimental.
 - `lab/logs/descartados_2026-10-14/`: lote de teste em campo com rede ruim, fora do experimento.
 - `lab/logs/descartados_2026-11-07/`: uma rodada de S2 em que a falha não foi injetada no enlace previsto e
   uma rodada de teste do painel (motivos no `LEIAME.txt`).
