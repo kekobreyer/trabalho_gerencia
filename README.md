@@ -62,10 +62,19 @@ Para compilar (Overleaf ou local, com pdfLaTeX), junte `sbc-template.sty` e `sbc
 
 ## Dados
 
-- `lab/logs/runs.csv`: as rodadas usadas no relatório: 30 do script estático, 29 do agente único e as da
-  equipe (`modo=multi`). Uma rodada da equipe gera `logs/<id>.<papel><ciclo>.jsonl|.audit`
+- `lab/logs/runs.csv`: todas as rodadas. O lote do T1 (13/10/2026: 30 do script, 29 do agente único) e o
+  lote do T2 (13/12/2026, a partir das 15:28: script, agente único e equipe, `modo=multi`). O relatório do
+  T2 compara só o lote de 13/12 (`LOTE_DESDE` no `analyze.py`); as duas rodadas de ensaio das 15:24/15:26
+  ficam fora. Uma rodada da equipe gera `logs/<id>.<papel><ciclo>.jsonl|.audit`
   (papel `diag`, `exec` ou `valid`), `logs/<id>.plan<ciclo>` (mudanças liberadas ao executor) e
   `logs/<id>.txt` (resumo dos ciclos).
+- Rodadas em que a conta do Claude Code estava no limite de uso (o `.jsonl` tem `rate_limit_event` com
+  `status: rejected` e o agente não chega a chamar o `mx`) são descartadas automaticamente pelo
+  `analyze.py`. Em 13/12 isso atingiu 7 rodadas do agente único e as 10 da equipe em S2 (r2-r4), a partir
+  das 16:35. Para completar S2: `lab/run.sh llm r2-r4 7 && lab/run.sh multi r2-r4 10` e
+  `python3 lab/analyze.py`.
+- `python3 lab/analyze.py [id]` gera as tabelas e o `trace.txt`; sem `id`, o trace é o da rodada
+  `TRACE_PADRAO` (S1 da equipe, TTR perto da mediana).
 - `lab/logs/descartados_2026-12-13/`: rodadas avulsas do agente único feitas depois do lote experimental.
 - `lab/logs/descartados_2026-10-14/`: lote de teste em campo com rede ruim, fora do experimento.
 - `lab/logs/descartados_2026-11-07/`: uma rodada de S2 em que a falha não foi injetada no enlace previsto e

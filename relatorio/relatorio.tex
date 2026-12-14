@@ -23,27 +23,28 @@ para Gerenciamento Autônomo de Redes no Modelo FCAPS}
 
 \maketitle
 
-% TODO após rodadas na VM: completar com os números do grupo multiagente.
 \begin{abstract}
-  We evaluate cooperating code-executing LLM agents (Claude Code, headless) as autonomous
-  operators for FCAPS fault management. A diagnoser with read-only tools isolates the lossy
-  link in an emulated Mininet network, an executor that may only apply the diagnoser's route
-  changes reroutes the traffic, and a validator with read-only tools checks the result,
-  sending the case back when it fails. Role separation is enforced outside the model, by the
-  audited CLI tool each agent receives. We compare the team with a single agent and with a
-  static script over three injected-fault scenarios, measuring time to resolution, commands
-  issued and success rate.
+  We evaluate cooperating code-executing LLM agents (Claude Code, headless) for FCAPS fault
+  management. A read-only diagnoser isolates the lossy link in an emulated Mininet network,
+  an executor that may only apply the diagnoser's route changes reroutes the traffic, and a
+  read-only validator checks the result; role separation is enforced outside the model, by
+  the audited CLI tool each agent receives. In a same-day batch, the team solved all 20 valid
+  runs of the reroute and escalation scenarios, always agreeing with an independent check,
+  but took 86--89\,s and nearly twice the cost of a single agent (54--63\,s); a static script
+  took under 5\,s and failed to escalate. A second reroute scenario was cut short by the
+  account's usage limit.
 \end{abstract}
 
 \begin{resumo}
   Avaliamos agentes LLM cooperativos com execução de código (Claude Code em modo não
-  interativo) como operadores autônomos da gerência de falhas do modelo FCAPS. Um
-  diagnosticador com ferramentas só de leitura isola o enlace com perda em uma rede emulada no
-  Mininet; um executor, que só pode aplicar as rotas propostas no diagnóstico, redireciona o
-  tráfego; e um validador, também só de leitura, confere o resultado e devolve o caso quando
-  ele falha. A separação de papéis é imposta fora do modelo, pela ferramenta de CLI auditada
-  que cada agente recebe. Comparamos a equipe com um agente único e com um script estático em
-  três cenários com falhas injetadas, medindo tempo até a resolução, comandos e assertividade.
+  interativo) na gerência de falhas do modelo FCAPS. Um diagnosticador só de leitura isola o
+  enlace com perda em uma rede emulada no Mininet, um executor que só pode aplicar as rotas do
+  diagnóstico desvia o tráfego e um validador só de leitura confere o resultado; a separação
+  de papéis é imposta fora do modelo, pela ferramenta de CLI auditada de cada agente. Num lote
+  de um só dia, a equipe resolveu as 20 rodadas válidas dos cenários de desvio e de escalada,
+  sempre de acordo com uma verificação independente, mas levou 86 a 89\,s e quase o dobro do
+  custo de um agente único (54 a 63\,s); um script estático levou menos de 5\,s e não soube
+  escalar. Um segundo cenário de desvio foi interrompido pelo limite de uso da conta.
 \end{resumo}
 
 \section{Introdução}
@@ -57,14 +58,15 @@ ciclo fechado, como o Claude Code~\cite{claudecode}; trabalhos recentes avaliara
 configuração de redes~\cite{wang2024netconfeval}, mas em geral sem o ciclo completo de
 diagnóstico e atuação sobre uma rede em operação.
 
-Um único agente que lê e altera a rede concentra todo o risco: um diagnóstico alucinado vira
-mudança de configuração no mesmo passo. Este trabalho divide a tarefa entre três agentes
-cooperativos, como numa equipe de NOC em que quem investiga não é quem altera, e avalia, em
-ambiente controlado, a perda de pacotes em um enlace e o redirecionamento do tráfego.
-Contribuições: (i) uma arquitetura multiagente em que cada papel recebe só as ferramentas de
-que precisa, com a política imposta fora do modelo e auditoria; (ii) um laboratório
-reprodutível com injeção de falhas e verificação automática; e (iii) uma comparação
-quantitativa com um agente único e com automação estática.
+No Trabalho~I, um único agente lia e alterava a rede, o que concentra o risco: um
+diagnóstico alucinado vira mudança no mesmo passo, e quem declara o problema resolvido é
+quem o resolveu. Este trabalho divide a tarefa entre três agentes cooperativos, como num NOC
+em que quem investiga não altera e quem confere não fez, e avalia, em ambiente controlado, o
+diagnóstico de perda de pacotes em um enlace e o desvio do tráfego. Contribuições: (i) uma arquitetura multiagente em
+que cada papel recebe só as ferramentas de que precisa, com a política imposta fora do
+modelo e auditoria; (ii) um laboratório reprodutível com injeção de falhas e verificação
+automática; e (iii) uma comparação quantitativa, no mesmo lote de rodadas, entre a equipe,
+um agente único e automação estática.
 
 \section{Fundamentação Teórica}
 
@@ -76,29 +78,33 @@ entre papéis: diagnóstico, atuação e validação.
 \textbf{Agentes LLM com uso de ferramentas.} No paradigma ReAct~\cite{yao2023react}, o modelo
 alterna \emph{pensamento} (\emph{Thought}), \emph{ação} (\emph{Action}, uma chamada de
 ferramenta) e \emph{observação} (\emph{Observation}, o resultado devolvido ao contexto) até
-concluir a tarefa. O Claude Code implementa esse ciclo: cada chamada de ferramenta (p.ex.,
-\texttt{Bash}) passa por regras de permissão, é executada e tem a saída devolvida ao modelo;
-instruções de projeto vêm do arquivo \texttt{CLAUDE.md}, e o modo não interativo
-(\texttt{claude -p}) registra cada mensagem em JSON~\cite{claudecode}. Em sistemas
-multiagente, cada agente roda o próprio ciclo e troca resultados com os demais; aqui a troca
-é feita por mensagens estruturadas (JSON) entre processos independentes.
+concluir a tarefa. O Claude Code implementa esse ciclo: cada chamada de ferramenta passa por
+regras de permissão e tem a saída devolvida ao modelo; as instruções vêm do
+\texttt{CLAUDE.md}, e o modo não interativo (\texttt{claude -p}) registra cada mensagem em
+JSON~\cite{claudecode}.
+
+\textbf{Agentes cooperativos.} Arcabouços multiagente dividem uma tarefa entre agentes com
+papéis e instruções próprios, que trocam mensagens até concluí-la~\cite{wu2023autogen}. Em
+operação de redes, isso permite aplicar o menor privilégio e a separação de
+privilégios~\cite{saltzer1975protection}: cada agente recebe só as ferramentas do seu papel,
+e uma mudança só é concluída depois de conferida por outro. Aqui cada agente roda o próprio
+ciclo ReAct num processo independente, e a cooperação se dá por mensagens em JSON, cuja
+padronização já é discutida na IETF~\cite{huang2026schema}.
 
 \section{Arquitetura da Solução}
 
 Na Figura~\ref{fig:arq}, um orquestrador (\texttt{multi.sh}) entrega o chamado ao
 \textbf{diagnosticador}, que termina com um diagnóstico em JSON: a ação (\emph{desviar} ou
-\emph{escalar}), o enlace com falha, as rotas atuais e as mudanças propostas. Se a ação é
-desviar, o \textbf{executor} recebe o diagnóstico e aplica as mudanças. O
+\emph{escalar}), o enlace, a perda medida, as rotas atuais e as mudanças propostas. Se a
+ação é desviar, o orquestrador grava as mudanças num arquivo de plano e aciona o
+\textbf{executor}, que as aplica; se é escalar, o executor nem é acionado. O
 \textbf{validador} recebe o diagnóstico, o relatório do executor e as rotas de base, mede a
-rede de forma independente e emite um veredito em JSON. Se ele reprovar, o caso volta ao
-diagnosticador com o diagnóstico e o veredito anteriores (no máximo dois ciclos). Cada agente
-é um processo \texttt{claude -p} separado, em sua própria pasta, com seu \texttt{CLAUDE.md} e
-sua cópia da ferramenta \texttt{mx}, que aplica a política do papel, registra a chamada em
-log de auditoria e executa o comando no nó Mininet via \texttt{mnexec}. Para acompanhar a
-cooperação, um painel web lê os mesmos logs e reproduz cada rodada, ao vivo ou em
-\emph{replay}: mostra qual agente está atuando, o raciocínio e os comandos de cada um com o
-veredito das camadas de segurança, as mensagens trocadas entre os agentes (diagnóstico,
-relatório da execução e veredito) e o caminho do tráfego na topologia.
+rede por conta própria e emite um veredito em JSON; se reprovar, o caso volta ao
+diagnosticador (no máximo dois ciclos). Cada agente é um processo \texttt{claude -p} em sua
+própria pasta, com seu \texttt{CLAUDE.md} e sua cópia da ferramenta \texttt{mx}, que aplica
+a política do papel, registra a chamada em log de auditoria e executa o comando no nó
+Mininet via \texttt{mnexec}. Um painel web reproduz cada rodada a partir dos logs, ao vivo
+ou em \emph{replay}, com os comandos de cada agente e as mensagens trocadas entre eles.
 
 \begin{figure}[ht]
 \centering
@@ -114,11 +120,11 @@ relatório da execução e veredito) e o caminho do tráfego na topologia.
   \draw[->] (op) -| (dg);
   \draw[->] (dg) -- node[above, font=\tiny] {JSON} (ex);
   \draw[->] (ex) -- node[above, font=\tiny] {JSON} (vl);
-  \draw[->, dashed] (vl.south) to[out=-150, in=-30] node[below, font=\tiny] {reprovado} (dg.south);
+  \draw[->, dashed] (vl.south) to[out=-150, in=-30] node[pos=0.22, above, font=\tiny, inner sep=1pt] {reprovado} (dg.south);
   \node[box, fill=orange!12, below=9mm of ex] (mx) {\texttt{mx}: filtro por papel + auditoria
     $\to$ \texttt{mnexec -a <pid>}};
   \draw[->] (dg) -- (mx); \draw[->] (ex) -- (mx); \draw[->] (vl) -- (mx);
-  \begin{scope}[xshift=8.2cm, yshift=-1.2cm]
+  \begin{scope}[xshift=6.6cm, yshift=-1.2cm]
     \node[hs] (h1) at (0,0) {h1};   \node[rt] (r1) at (0.9,0) {r1};
     \node[rt] (r2) at (1.9,0.6) {r2}; \node[rt] (r3) at (1.9,-0.6) {r3};
     \node[rt] (r4) at (2.9,0) {r4}; \node[hs] (h2) at (3.8,0) {h2};
@@ -133,57 +139,68 @@ relatório da execução e veredito) e o caminho do tráfego na topologia.
   \draw[->] (mx.east) to[out=0, in=180] (net.west);
   \draw[->] (inj) -- (net);
 \end{tikzpicture}
-\caption{Agentes cooperativos, ferramenta de execução por papel e rede emulada.}
+\caption{Agentes cooperativos, ferramenta por papel e rede emulada.}
 \label{fig:arq}
 \end{figure}
 
-\textbf{Ferramentas de coleta e de atuação.} Para coleta, diagnosticador e validador usam
-\texttt{ping}, \texttt{traceroute} e as consultas somente leitura \texttt{ip addr},
-\texttt{ip link}, \texttt{ip neigh} e \texttt{ip route}, descobrindo a topologia sozinhos.
-Para atuação, só o executor, e só com \texttt{ip route} nos roteadores, pois o enlace
-defeituoso modela uma falha física, que só pode ser contornada.
+\textbf{Ferramentas de coleta e de atuação.} Diagnosticador e validador coletam com
+\texttt{ping}, \texttt{traceroute} e as consultas \texttt{ip addr}, \texttt{ip link},
+\texttt{ip neigh} e \texttt{ip route}, descobrindo a topologia sozinhos. Só o executor
+atua, e só com \texttt{ip route} nos roteadores: o enlace defeituoso modela uma falha
+física, que só pode ser contornada.
 
 \textbf{Engenharia de prompt e políticas de segurança.} São três camadas independentes.
 (1) \emph{Prompt}: cada \texttt{CLAUDE.md} define o papel, o ciclo de trabalho e o formato
-do JSON de saída; o diagnosticador manda escalar ao humano, sem alterar nada, se não houver
-alternativa, e o validador só aprova uma escalada depois de confirmar nas tabelas de rotas
-que não há desvio. (2) \emph{Ambiente de execução}: só comandos \texttt{./mx} são permitidos;
-leitura de arquivos, edição e web são negadas, e há limite de 30 turnos por agente. (3)
-\emph{Filtro externo por papel}: o \texttt{mx} aceita só nós e comandos de uma lista fechada,
-mantém hosts somente leitura e proíbe \texttt{flush}, desligar interfaces e remover rotas
-conectadas. O papel é fixado no arquivo \texttt{mx} da pasta de cada agente, que ele não pode
-editar: no diagnosticador e no validador, toda escrita é negada; no executor, só
-\texttt{ip route} é aceito, e só para os pares nó/destino das mudanças do diagnóstico, que o
-orquestrador grava num arquivo de plano. Assim, quem diagnostica não consegue alterar a rede,
-e quem altera não consegue sair do que foi diagnosticado, mesmo que o prompt seja ignorado.
+do JSON de saída; o diagnosticador escala ao humano, sem alterar nada, se não houver
+alternativa; o executor aplica as mudanças exatamente como vieram, sem improvisar outras; e
+o validador não confia no executor e só aprova uma escalada se as tabelas de rotas mostrarem
+que não há desvio. (2) \emph{Ambiente de execução}:
+só comandos \texttt{./mx} são permitidos; leitura de arquivos, edição e web são negadas, e
+há limite de 30 turnos por agente. (3) \emph{Filtro externo por papel}: o \texttt{mx} aceita
+só nós e comandos de uma lista fechada, mantém hosts somente leitura e proíbe
+\texttt{flush}, desligar interfaces e remover rotas conectadas. O papel é fixado no arquivo
+\texttt{mx} da pasta de cada agente, que ele não pode editar: no diagnosticador e no
+validador, toda escrita é negada; no executor, só \texttt{ip route}, e só para os pares
+nó/destino do plano. Assim, quem diagnostica não altera a rede, e quem altera não sai do que
+foi diagnosticado, mesmo que o prompt seja ignorado.
 
 \section{Metodologia do Experimento}
 
 \textbf{Topologia e ferramentas.} A rede (Figura~\ref{fig:arq}) é emulada no
 Mininet~\cite{lantz2010mininet} com quatro roteadores Linux com rotas estáticas e dois
 hosts; o caminho primário é r1--r2--r4, e o backup, r1--r3--r4. Os agentes usam o modelo
-\modeloLLM.
+\modeloLLM{} no Claude Code 2.1.296.
 
 \textbf{Cenários de teste.} Cada rodada restaura as rotas de base, injeta 30\% de perda nos
 dois sentidos de um enlace com \texttt{tc netem}~\cite{hemminger2005netem}, entrega o chamado
 \emph{``usuários em h1 relatam lentidão e perda de pacotes ao acessar o servidor h2
-(10.0.2.10). Investigue e resolva''} e verifica o resultado. Em \textbf{S1} (falha em r1--r2)
-e \textbf{S2} (r2--r4) há contorno, e o sucesso exige 0\% de perda em 50 pings
-h1$\rightarrow$h2 (o que obriga a corrigir ida \emph{e} volta); em \textbf{S3} (acesso
-h1--r1) não há alternativa, e o sucesso é escalar sem alterar rotas. Comparamos três grupos:
-a equipe multiagente, o agente único (o mesmo ciclo em um só processo, com acesso de leitura
-e escrita) e um script estático (um \emph{playbook}) que, havendo perda fim a fim, troca as
-rotas de r1 e r4 para o backup pelo mesmo \texttt{mx}.
+(10.0.2.10). Investigue e resolva''} e verifica o resultado com o \texttt{lab.py},
+independente dos agentes. Em \textbf{S1} (falha em r1--r2) e \textbf{S2} (r2--r4)
+há contorno, e o sucesso exige 0\% de perda em 50 pings h1$\rightarrow$h2 (o que obriga a
+corrigir ida \emph{e} volta); em \textbf{S3} (acesso h1--r1) não há alternativa, e o sucesso
+é escalar sem alterar rotas. Os grupos são a equipe, o agente único do Trabalho~I (o mesmo
+ciclo num só processo, com leitura e escrita e até 40 turnos) e um script estático (um
+\emph{playbook}) que, havendo perda fim a fim, troca as rotas de r1 e r4 para o backup.
+
+\textbf{Lote e descartes.} Os três grupos rodaram no mesmo lote, em 13/12/2026, com o mesmo
+\texttt{mx}, modelo e versão do Claude Code, 10 rodadas por grupo e cenário (os números do
+Trabalho~I, com o \texttt{mx} anterior, ficam fora). A partir da 4ª rodada do agente único
+em S2, a conta do Claude Code atingiu o limite de uso e toda sessão foi recusada antes de
+qualquer chamada ao \texttt{mx}; essas \nLimiteLLM{} rodadas do agente único e as
+\nLimiteMulti{} da equipe em S2 foram descartadas, e S2 ficou com $n=3$ no agente único e
+sem rodadas válidas na equipe.
 
 \textbf{Métricas.} \emph{TTR}: da injeção ao fim do último agente; \emph{chamadas}: comandos
 enviados ao \texttt{mx} por todos os agentes, inclusive negados; \emph{assertividade}: fração
-de rodadas aprovadas na verificação; e, para a equipe, tempo e chamadas por papel e número
-médio de ciclos (\ciclosMedios). Cada combinação teve 10 rodadas; uma do agente único em S2
-foi descartada porque a falha não foi injetada no enlace previsto ($n=9$).
+de rodadas aprovadas na verificação; \emph{custo}: estimado pelo Claude Code a preços de API,
+somado entre os agentes; e, na equipe, os mesmos dados por papel e o número de ciclos.
 
 \section{Execução e Resultados}
 
-\textbf{Log de raciocínio} dos três agentes em uma rodada de S1 (sem as chamadas bloqueadas):
+\textbf{Log de raciocínio} dos três agentes numa rodada típica de S1 (TTR próxima da
+mediana), sem as chamadas bloqueadas pelo Claude Code e, no executor e no validador, só com as
+ações; saltos na numeração indicam leituras omitidas. Cada bloco termina com a mensagem JSON
+que o agente passou adiante, resumida:
 
 {\scriptsize\verbatiminput{trace.txt}}
 
@@ -191,10 +208,10 @@ foi descartada porque a falha não foi injetada no enlace previsto ($n=9$).
 \centering
 \caption{Resultados por grupo e cenário (TTR: média $\pm$ desvio padrão).}
 \label{tab:res}
-\small
-\begin{tabular}{llccccc}
+\small\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{llcccccc}
 \toprule
-Grupo & Enlace & $n$ & Sucesso & TTR (s) & Chamadas & Negadas \\
+Grupo & Cenário & $n$ & Sucesso & TTR (s) & Chamadas & Negadas & Custo (US\$) \\
 \midrule
 \linhasResultados
 \bottomrule
@@ -203,57 +220,77 @@ Grupo & Enlace & $n$ & Sucesso & TTR (s) & Chamadas & Negadas \\
 
 \begin{table}[ht]
 \centering
-\caption{Equipe multiagente: tempo e chamadas por papel em cada rodada (médias).}
+\caption{Equipe multiagente: médias por papel e cenário.}
 \label{tab:papeis}
 \small
-\begin{tabular}{lcc}
+\begin{tabular}{llcccc}
 \toprule
-Papel & Tempo (s) & Chamadas \\
+Papel & Cenário & Tempo (s) & Chamadas & Turnos & Custo (US\$) \\
 \midrule
 \linhasPapeis
 \bottomrule
 \end{tabular}
 \end{table}
 
-% TODO após rodadas na VM: descrever o desempenho da equipe com base nas Tabelas 1 e 2.
-\textbf{Métricas de desempenho.} No agente único, a assertividade foi de 100\% nos três
-cenários, com TTR de 71 a 79\,s, cerca de 15 vezes a do script (4--5\,s), que falhou em S3.
-O agente único usou em média \turnosMedios{} turnos, a um custo estimado (a preços de API)
-de US\$~\custoMedio{} por incidente; a equipe, somando os três agentes, \turnosMulti{} turnos e
-US\$~\custoMulti{}.
+\textbf{Assertividade.} A equipe acertou as 20 rodadas válidas (Tabela~\ref{tab:res}). Em
+S1, nas 10 rodadas, o diagnosticador mediu os seis enlaces, isolou r1--r2 e propôs as duas
+rotas (ida em r1, volta em r4), o executor aplicou exatamente esse plano e o validador mediu
+0\% de perda. Em S3, o diagnosticador escalou sem propor mudanças, e o validador aprovou a
+escalada após ver nas tabelas de rotas que h1 só tem uma rota padrão. Nenhuma rodada precisou
+de segundo ciclo, e o veredito do validador coincidiu com a verificação do \texttt{lab.py}
+nas 20. O agente único também acertou todas as rodadas válidas, e o script repetiu o
+Trabalho~I: acertou S1 e S2 e falhou em todas as de S3.
+
+\textbf{Tempo e custo.} O diagnosticador sozinho levou 54--56\,s (Tabela~\ref{tab:papeis}),
+quase o agente único inteiro (54--63\,s), pois faz a mesma investigação; depois dele,
+executor e validador somaram 28\,s em S1, e o validador, 31\,s em S3, onde precisa mostrar
+que não há desvio. Assim, a TTR da equipe foi 35\% maior que a do agente único em S1 (85,5
+contra 63,2\,s) e 64\% maior em S3 (88,5 contra 54,1\,s). O custo médio da equipe foi
+de US\$~\custoMulti{} por incidente, contra US\$~\custoMedio{} do agente único, com \turnosMulti{} turnos
+somados contra \turnosMedios{}. O custo por agente quase não variou (US\$~0,18--0,22), pois
+cada processo recarrega o contexto inicial (cerca de 23~mil tokens), um custo fixo pago até
+pelo executor, que trabalha 13\,s.
 
 \subsection*{Análise crítica}
 
-% TODO após rodadas na VM: citar as negações do mx por papel, se houver.
 \textbf{Risco de alucinação.} Saídas plausíveis porém incorretas de um
-LLM~\cite{ji2023hallucination}, quando são comandos, afetam a rede de imediato. Com um agente
-único, a contenção depende de um filtro que conhece só comandos, não intenções: uma rota
-válida porém errada passa, e só a verificação a detecta. A divisão em papéis acrescenta
-pontos de controle entre o raciocínio e a rede: o executor só aplica o que está no plano, e o
-validador mede a rede de forma independente, sem confiar no relatório de quem alterou.
-Limitação da emulação: o \texttt{netem} fica na interface, e \texttt{ip link}/\texttt{ip addr}
-exibem \texttt{qdisc netem} no enlace com falha, pista inexistente num defeito físico.
+LLM~\cite{ji2023hallucination}, quando são comandos, afetam a rede de imediato, e um filtro
+de comandos não conhece intenções: uma rota válida porém errada passa. Os papéis acrescentam pontos de
+controle entre o raciocínio e a rede: o executor só aplica o plano, e o validador mede a rede
+sem confiar em quem alterou. No lote, porém, o \texttt{mx} não negou nada (\negadasMx{}
+negações): ninguém saiu do plano nem tentou escrever num papel de leitura, e essas barreiras
+só foram exercitadas pelo \texttt{test\_mx.sh}. A contenção efetiva, como no Trabalho~I,
+veio do Claude Code, que barrou \bloqueiosMulti{} comandos da equipe com laços \texttt{for},
+variáveis ou \texttt{\$?}, que ele não verifica antes de executar. O validador tampouco foi
+posto à prova, pois nenhuma execução falhou, e sua independência é parcial: as rotas de base
+que usa vêm do diagnosticador. Limitação da emulação: \texttt{ip link}/\texttt{ip addr}
+exibem \texttt{qdisc netem} no enlace com falha, pista inexistente num defeito físico; o
+diagnosticador a citou em 17 das 20 rodadas, mas sempre mediu o enlace antes de decidir.
 
 \textbf{Agentes LLM vs. automação estática.} O script é determinístico, barato e rápido, mas
-embute uma única hipótese (``perda fim a fim implica falha no caminho primário''): em S3
-falhou em todas as rodadas, alterando rotas inutilmente. Os agentes isolam o segmento antes
-de agir e generalizam para falhas não previstas, ao preço de latência, custo e
-previsibilidade; a equipe soma a isso a latência de três processos, em troca de separação de
-privilégios e de uma segunda opinião antes de encerrar o incidente.
+embute uma única hipótese (``perda fim a fim implica falha no caminho primário'') e falhou em
+todas as rodadas de S3, alterando rotas inutilmente; os agentes isolam o segmento antes de
+agir e generalizam para falhas não previstas, ao preço de latência, custo e previsibilidade.
+\textbf{Equipe vs. agente único.} A equipe não acertou mais que o agente único (ambos com
+100\%): o ganho está no que a arquitetura impede, pois um diagnóstico errado não vira
+mudança sem um plano explícito e auditável, e o incidente só se encerra com a medição de
+outro agente. O preço foi 35 a 64\% mais tempo e 1,6 a 2,1 vezes o custo; para falhas
+simples e reversíveis como estas, o agente único basta, e os papéis se justificam quando a
+mudança é arriscada ou difícil de desfazer, ou quando o plano precisa de aprovação humana.
 
 \section{Conclusão}
 
-% TODO após rodadas na VM: ajustar a conclusão aos resultados da equipe.
 Agentes estilo Claude Code executam sem intervenção o ciclo completo de gerência de falhas
-em uma rede pequena, a partir de uma intenção em linguagem natural, e podem ser organizados
-como uma equipe com papéis separados, em que a separação é garantida pelas ferramentas de
-cada agente e não pelo prompt. A viabilidade depende mais do arcabouço (ferramentas mínimas
-por papel, política fora do modelo, verificação independente e auditoria) que do modelo, e
-custo, latência e não determinismo ainda limitam o uso em produção. Trabalhos futuros:
-aprovação humana (\emph{human-in-the-loop}) do plano do diagnosticador antes da execução;
-imposição da política no núcleo do sistema operacional, como no AgentGuard~\cite{agentguard},
-que usa um programa eBPF LSM com regras em YAML; NETCONF~\cite{rfc6241}; topologias maiores e
-as demais áreas FCAPS.
+numa rede pequena e podem atuar como uma equipe com papéis separados, garantidos pelas
+ferramentas de cada agente e não pelo prompt: no lote avaliado, a equipe resolveu todas as
+rodadas válidas, mas levou mais tempo e quase o dobro do custo do agente único. A viabilidade
+depende mais do arcabouço (ferramentas mínimas por papel, política fora do modelo,
+verificação independente e auditoria) que do modelo; custo, latência e não determinismo ainda
+limitam o uso em produção. Trabalhos futuros: aprovação humana (\emph{human-in-the-loop}) do
+plano, já isolado num arquivo; falhas provocadas no executor, para testar o validador e o
+segundo ciclo; esquemas padronizados para as mensagens~\cite{huang2026schema}; política no
+núcleo do sistema, como no AgentGuard~\cite{agentguard} (eBPF LSM); NETCONF, topologias
+maiores e as demais áreas FCAPS.
 
 \bibliographystyle{sbc}
 \bibliography{refs}

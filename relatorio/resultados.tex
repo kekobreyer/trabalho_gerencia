@@ -1,16 +1,35 @@
 \newcommand{\modeloLLM}{\texttt{claude-opus-5-5}}
-\newcommand{\custoMedio}{0,18}
-\newcommand{\turnosMedios}{8,83}
-\newcommand{\custoMulti}{?}
-\newcommand{\turnosMulti}{?}
-\newcommand{\ciclosMedios}{?}
+\newcommand{\custoMedio}{0,27}
+\newcommand{\turnosMedios}{9,77}
+\newcommand{\custoMulti}{0,51}
+\newcommand{\turnosMulti}{22,57}
+\newcommand{\ciclosMedios}{1,0}
+\newcommand{\nRodadas}{90}
+\newcommand{\nLimiteLLM}{7}
+\newcommand{\nLimiteMulti}{10}
+\newcommand{\negadasMx}{0}
+\newcommand{\bloqueiosLLM}{39}
+\newcommand{\bloqueiosMulti}{88}
 \newcommand{\linhasResultados}{
-Agente LLM & h1-r1 & 10 & 100\% & 78,5 $\pm$ 12,6 & 21,6 & 0 \\
-Agente LLM & r1-r2 & 10 & 100\% & 71,4 $\pm$ 5,2 & 26,0 & 0 \\
-Agente LLM & r2-r4 & 9 & 100\% & 72,9 $\pm$ 2,9 & 25,8 & 0 \\
-Script estático & h1-r1 & 10 & 0\% & 5,1 $\pm$ 1,2 & 3,0 & 0 \\
-Script estático & r1-r2 & 10 & 100\% & 4,3 $\pm$ 0,1 & 3,0 & 0 \\
-Script estático & r2-r4 & 10 & 100\% & 5,2 $\pm$ 1,3 & 3,0 & 0 \\
+Multiagente & S1 (r1-r2) & 10 & 100\% & 85,5 $\pm$ 9,9 & 28,9 & 0 & 0,60 \\
+ & S2 (r2-r4) & 10 & 100\% & 94,5 $\pm$ 9,2 & 31,1 & 0 & 0,51 \\
+ & S3 (h1-r1) & 10 & 100\% & 88,5 $\pm$ 13,7 & 27,9 & 0 & 0,43 \\
+\midrule
+Agente único & S1 (r1-r2) & 10 & 100\% & 63,2 $\pm$ 2,9 & 25,6 & 0 & 0,29 \\
+ & S2 (r2-r4) & 10 & 100\% & 62,3 $\pm$ 2,3 & 25,7 & 0 & 0,26 \\
+ & S3 (h1-r1) & 10 & 100\% & 54,1 $\pm$ 12,5 & 19,7 & 0 & 0,27 \\
+\midrule
+Script estático & S1 (r1-r2) & 10 & 100\% & 4,8 $\pm$ 0,5 & 3,0 & 0 & -- \\
+ & S2 (r2-r4) & 10 & 100\% & 4,4 $\pm$ 0,2 & 3,0 & 0 & -- \\
+ & S3 (h1-r1) & 10 & 0\% & 4,3 $\pm$ 0,1 & 3,0 & 0 & -- \\
 }
 \newcommand{\linhasPapeis}{
+Diagnosticador & S1 & 54,3 & 17,4 & 10,8 & 0,18 \\
+Diagnosticador & S2 & 59,1 & 18,8 & 11,0 & 0,19 \\
+Diagnosticador & S3 & 55,8 & 19,1 & 11,0 & 0,21 \\
+Executor & S1 & 13,0 & 6,2 & 7,6 & 0,21 \\
+Executor & S2 & 14,1 & 6,2 & 7,2 & 0,16 \\
+Validador & S1 & 15,4 & 5,3 & 6,7 & 0,22 \\
+Validador & S2 & 19,3 & 6,1 & 6,2 & 0,16 \\
+Validador & S3 & 30,7 & 8,8 & 7,2 & 0,22 \\
 }
